@@ -49,6 +49,24 @@ def test_pendientes_agrupa_gemelas():
     filas = lore_db.pendientes(jobs)
     assert len(filas) == 2
     assert filas[0]["links"] == ["a", "b"]
+    assert "requisito_titulo" in filas[0]
+
+
+def test_analizar_titulo_distingue_excluyente_no_excluyente_y_sin_requisito():
+    c1 = "Se necesita contador general o técnico en contabilidad nivel superior con experiencia"
+    assert lore_db.analizar_titulo(c1)["tipo"] == "excluyente"
+
+    c2 = "Requisitos: Título de Contador Auditor (excluyente)."
+    assert lore_db.analizar_titulo(c2)["tipo"] == "excluyente"
+
+    c3 = "Requisitos: Formación técnica o profesional en Contabilidad, Administración o carrera afín."
+    assert lore_db.analizar_titulo(c3)["tipo"] == "no_excluyente"
+
+    c4 = "Perfil deseado: Título profesional de Ingeniería Comercial o carrera afín."
+    assert lore_db.analizar_titulo(c4)["tipo"] == "no_excluyente"
+
+    c5 = "Requisitos: Enseñanza Media Completa. Experiencia de 1 año en cajas y manejo de SAP."
+    assert lore_db.analizar_titulo(c5)["tipo"] == "sin_requisito"
 
 
 def test_aplicar_rechaza_60_sin_aviso_y_escribe_el_resto():

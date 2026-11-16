@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = Path(os.environ.get("LORE_DATA") or Path.cwd() / "lore_data").resolve()
+DATA_DIR = Path(os.environ.get("LORE_DATA") or os.environ.get("CATA_DATA") or Path.cwd() / "lore_data").resolve()
 
 # -- Rutas ---------------------------------------------------------------
 JOBS_DB = DATA_DIR / "jobs_db.json"

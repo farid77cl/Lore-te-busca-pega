@@ -102,7 +102,9 @@ Antes de calificar, lee `perfil.md` **entero**.
 **Tres reglas que hacen casi todo el trabajo:**
 - Lo que no tiene evidencia de producción en el perfil no suma.
 - Lo que la oferta esconde (sueldo o nivel) se califica bajo; nunca se adivina a favor.
-- **Excluyentes primero.** Antes de calificar, revisa los requisitos excluyentes del aviso uno por uno. Un título exigido (en «Requisitos» o «Estudios mínimos», sin «deseable») que el perfil no tiene deja la oferta **bajo 60**, y el porqué lo nombra. Un diplomado no es un título técnico ni profesional.
+- **Títulos y requisitos: distinguir excluyente vs. no excluyente.** Antes de calificar, revisa los requisitos del aviso uno por uno (`pendientes` incluye `requisito_titulo` con la detección automática, pero siempre confírmalo leyendo el texto):
+  - **Título excluyente (deja la oferta bajo 60):** Cuando el aviso exige un título técnico o profesional de forma taxativa o excluyente (ej. *«Requisito excluyente: título de…»*, *«Indispensable estar titulado»*, *«Se necesita Contador General / Contador Auditor»*) y el perfil no lo tiene, la oferta queda **bajo 60** y el porqué lo nombra (*«Exige título de … (excluyente)»*). Un diplomado no es un título técnico ni profesional.
+  - **Pide título pero NO es excluyente (sí puede pasar de 60 y recomendarse):** En muchos avisos se menciona *«Formación técnica o profesional en… o carrera afín»*, *«Perfil deseado: título en…»* o *«Deseable título…»* sin marcarlo como excluyente. Si la persona no tiene ese título pero cuenta con experiencia real comprobable en las funciones (y/o diplomado o estudios afines), **no se descarta ni se hunde bajo 60**: se descuenta moderadamente en **Nivel** (2 a 5 puntos) y en el `porque` se avisa siempre con claridad (*«Pide formación técnica/profesional (no excluyente); tu experiencia calza»*).
 
 **Regla del aviso.** Toda oferta que llega a **60 o más** guarda el texto del aviso en `aviso_texto`; sin texto, no hay nota. Si el aviso no se pudo abrir (Indeed suele bloquear la nube), se califica con lo que hay, el porqué dice «aviso no verificado» y no llega a 60.
 

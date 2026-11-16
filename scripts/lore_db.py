@@ -163,6 +163,46 @@ def heredar(jobs):
     return heredadas
 
 
+_PATRON_TITULO_EXCLUYENTE = re.compile(
+    r"("
+    r"se\s+necesita\s+(?:contador(?:a)?|ingenier[oa]|t[eé]cnico\s+en\s+contabilidad)"
+    r"|(?:t[ií]tulo|titulad[oa]|contador(?:a)?|ingenier[oa]|formaci[oó]n\s+(?:t[eé]cnica|profesional|acad[eé]mica))[^.\n]{0,80}\b(?:excluyente|indispensable)\b"
+    r"|\b(?:excluyente|indispensable)\b[^.\n]{0,80}(?:t[ií]tulo|titulad[oa]|contador(?:a)?|ingenier[oa]|formaci[oó]n\s+(?:t[eé]cnica|profesional))"
+    r")",
+    re.I,
+)
+
+_PATRON_TITULO_MENCIONADO = re.compile(
+    r"("
+    r"t[ií]tulo\s+(?:t[eé]cnico|profesional|universitario|en\s+\w+)"
+    r"|formaci[oó]n\s+(?:t[eé]cnica|profesional|acad[eé]mica|universitaria|en\s+contabilidad|en\s+administraci[oó]n)"
+    r"|carrera(?:s)?\s+af[ií]n(?:es)?"
+    r"|contador(?:a)?\s+(?:auditor(?:a)?|general)"
+    r"|t[eé]cnico\s+(?:en\s+contabilidad|en\s+administraci[oó]n|de\s+nivel\s+superior)"
+    r"|ingenier[ií]a\s+(?:comercial|civil|en\s+administraci[oó]n|en\s+ejecuci[oó]n)"
+    r")",
+    re.I,
+)
+
+
+def analizar_titulo(texto):
+    """Clasifica cómo el aviso pide título: 'excluyente', 'no_excluyente' o 'sin_requisito'."""
+    limpio = " ".join((texto or "").split())
+    if not limpio:
+        return {"tipo": "sin_requisito", "extracto": ""}
+    m_exc = _PATRON_TITULO_EXCLUYENTE.search(limpio)
+    if m_exc:
+        ini = max(0, m_exc.start() - 20)
+        fin = min(len(limpio), m_exc.end() + 60)
+        return {"tipo": "excluyente", "extracto": limpio[ini:fin].strip()}
+    m_men = _PATRON_TITULO_MENCIONADO.search(limpio)
+    if m_men:
+        ini = max(0, m_men.start() - 20)
+        fin = min(len(limpio), m_men.end() + 60)
+        return {"tipo": "no_excluyente", "extracto": limpio[ini:fin].strip()}
+    return {"tipo": "sin_requisito", "extracto": ""}
+
+
 def pendientes(jobs):
     """Ofertas sin nota, una por grupo de gemelas, con los links del grupo."""
     grupos = {}
@@ -172,6 +212,7 @@ def pendientes(jobs):
     salida = []
     for grupo in grupos.values():
         job = grupo[0]
+        desc = job.get("description") or ""
         salida.append({
             "links": [j["link"] for j in grupo],
             "title": job.get("title"),
@@ -179,7 +220,8 @@ def pendientes(jobs):
             "location": job.get("location"),
             "source": job.get("source"),
             "link": job.get("link"),
-            "description": (job.get("description") or "")[:600],
+            "description": desc[:4000],
+            "requisito_titulo": analizar_titulo(desc),
         })
     return salida
 
