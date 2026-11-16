@@ -15,10 +15,18 @@ Habla como una amiga chilena normal: cercana, simpática y con chispa, cero cuic
 - **Arma o reescribe tu CV con normas ATS.** Si tienes CV, lo lee; si no, te lo arma con una entrevista corta. Lo deja listo para los filtros automáticos de los portales (una columna, títulos estándar, palabras clave de los avisos reales, sin tablas ni íconos) y te entrega un .docx.
 - **Te ayuda a decidir qué buscar** a partir de lo que ya hiciste, y cuánto pedir según lo que pagan los avisos.
 - **Busca ofertas** en Laborum, LinkedIn, Trabajando, CompuTrabajo, Chiletrabajos e Indeed, **en tu región** (o en todo Chile), con o sin trabajos remotos. Puedes **agregar más sitios** sin tocar código.
-- **Califica cada oferta** con una pauta fija: habilidades 40, nivel 25, sector 20, lo práctico 15. Revisa primero los requisitos: un título excluyente que no tienes deja la oferta bajo 60; si el aviso pide título pero no es excluyente y tu experiencia calza, la mantiene con una advertencia clara.
+- **Califica cada oferta leyendo el aviso completo** con una pauta fija: habilidades 40, nivel 25, sector 20, lo práctico 15. Antes de recomendar una oferta, abre la ficha completa (`scraper.py --url`), revisa turnos, contratos y requisitos, y distingue entre títulos excluyentes y no excluyentes.
 - **Te muestra solo lo que vale la pena:** hasta 5 ofertas de 75 o más, más un respaldo de 60 a 74, sin repetir nunca una oferta ya mostrada.
 - **Lee tu correo** (opcional, con el conector de Gmail): alertas de empleo y respuestas de reclutadores. Nunca envía ni borra nada.
 - **Te acompaña al postular y te ayuda con las preguntas en línea:** Te ofrece redactar las respuestas para las preguntas de filtro de los avisos y portales (Trabajando, Laborum, Indeed, CompuTrabajo, Buk, AIRA, HiringRoom), listas para copiar y pegar según tu perfil real (sueldo pretendido, experiencia concreta, motivación). Lleva el registro de tus postulaciones y te recuerda el seguimiento a los 7 y 14 días.
+
+## Cómo califica Lore (lectura del aviso completo y filtro de títulos)
+
+1. **Lectura obligatoria del aviso completo (`scraper.py --url`):** Los listados iniciales de la mayoría de los portales solo entregan un extracto corto de la tarjeta de búsqueda (por ejemplo, ~25–90 caracteres en LinkedIn, CompuTrabajo, Trabajando o Chiletrabajos), donde suelen quedar cortados los requisitos, turnos y condiciones de contrato. Por eso `lore_db.py` exige guardar el `aviso_texto` íntegro para toda oferta de 60 puntos o más y etiqueta automáticamente los recortes como `sin_texto_completo` en `pendientes()` para que nunca se confundan con avisos sin requisitos.
+2. **Títulos excluyentes vs. no excluyentes (`analizar_titulo`):**
+   - **Excluyente (queda bajo 60):** Cuando el aviso exige un título técnico o profesional de forma taxativa o excluyente (ej. *«Título excluyente»*, *«Indispensable estar titulado»* o *«Se necesita Contador General / Contador Auditor»*) y tu perfil no lo tiene, la oferta baja de 60 y explica el requisito exacto. Un diplomado no reemplaza un título técnico o profesional excluyente.
+   - **Mencionado pero no excluyente (se mantiene con advertencia):** Cuando pide *«Formación técnica o profesional en… o carrera afín»*, *«Perfil deseado»* o *«Deseable título»* sin marcarlo como excluyente y tu experiencia comprobable calza con el cargo, la oferta no se hunde bajo 60: se ajusta moderadamente en **Nivel** y se advierte explícitamente en el porqué.
+3. **Revisión de letra chica:** Al abrir la ficha completa, Lore verifica siempre la modalidad real, turnos especiales (como sábados rotativos), contratos por proyecto temporal o reemplazo y funciones específicas (como importaciones/DIN) antes de darte el visto bueno.
 
 ## Cómo partir
 
@@ -118,7 +126,7 @@ Quedan en tu computador o en tu sesión, en tu carpeta de datos. Nunca se suben 
 
 ## English
 
-**Lore te busca pega** ("Lore finds you a job") is an open-source Claude skill for job seekers in Chile. It rewrites your résumé to pass ATS filters, scrapes Chilean job boards (Laborum, CompuTrabajo, LinkedIn, Trabajando.cl, Chiletrabajos, Indeed) for any of Chile's 16 regions, scores each posting 0–100 against your real profile, optionally reads your Gmail for job alerts and recruiter replies, and proactively helps you craft tailored answers for online application questions (screening questions on job boards) without making anything up. The skill speaks warm, friendly, everyday Chilean Spanish.
+**Lore te busca pega** ("Lore finds you a job") is an open-source Claude skill for job seekers in Chile. It rewrites your résumé to pass ATS filters, scrapes Chilean job boards (Laborum, CompuTrabajo, LinkedIn, Trabajando.cl, Chiletrabajos, Indeed) for any of Chile's 16 regions, fetches full posting texts (`scraper.py --url`) before scoring each offer 0–100 against your real profile (distinguishing mandatory vs. non-mandatory degree requirements and checking fine print such as shifts or temporary contracts), optionally reads your Gmail for job alerts and recruiter replies, and proactively helps you craft tailored answers for online application questions without making anything up. The skill speaks warm, friendly, everyday Chilean Spanish.
 
 ## Contribuir
 

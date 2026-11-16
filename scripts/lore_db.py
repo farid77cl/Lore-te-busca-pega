@@ -186,15 +186,23 @@ _PATRON_TITULO_MENCIONADO = re.compile(
 
 
 def analizar_titulo(texto):
-    """Clasifica cómo el aviso pide título: 'excluyente', 'no_excluyente' o 'sin_requisito'."""
+    """Clasifica cómo el aviso pide título: 'excluyente', 'no_excluyente', 'sin_texto_completo' o 'sin_requisito'."""
     limpio = " ".join((texto or "").split())
     if not limpio:
-        return {"tipo": "sin_requisito", "extracto": ""}
+        return {"tipo": "sin_texto_completo", "extracto": ""}
     m_exc = _PATRON_TITULO_EXCLUYENTE.search(limpio)
     if m_exc:
         ini = max(0, m_exc.start() - 20)
         fin = min(len(limpio), m_exc.end() + 60)
         return {"tipo": "excluyente", "extracto": limpio[ini:fin].strip()}
+    bajo = limpio.lower()
+    if (
+        "ver detalles en linkedin" in bajo
+        or "ver descripcion completa en computrabajo" in bajo
+        or "ver descripción completa en computrabajo" in bajo
+        or (len(limpio) < 180 and limpio.endswith(("…", "...")))
+    ):
+        return {"tipo": "sin_texto_completo", "extracto": limpio}
     m_men = _PATRON_TITULO_MENCIONADO.search(limpio)
     if m_men:
         ini = max(0, m_men.start() - 20)
@@ -242,8 +250,11 @@ def aplicar(jobs, resultados, fecha):
             job["score"] = int(r["score"])
             job["score_detalle"] = r["score_detalle"]
             job["score_fecha"] = r.get("score_fecha", fecha)
+            if r.get("title"):
+                job["title"] = r["title"]
             if r.get("aviso_texto"):
                 job["aviso_texto"] = r["aviso_texto"]
+                job["requisito_titulo"] = analizar_titulo(r["aviso_texto"])
             escritas += 1
     return escritas, errores
 

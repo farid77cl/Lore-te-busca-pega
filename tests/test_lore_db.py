@@ -68,6 +68,12 @@ def test_analizar_titulo_distingue_excluyente_no_excluyente_y_sin_requisito():
     c5 = "Requisitos: Enseñanza Media Completa. Experiencia de 1 año en cajas y manejo de SAP."
     assert lore_db.analizar_titulo(c5)["tipo"] == "sin_requisito"
 
+    c6 = "Ver detalles en LinkedIn."
+    assert lore_db.analizar_titulo(c6)["tipo"] == "sin_texto_completo"
+
+    c7 = "En mga, holding dedicado a la fabricación, reparación y comercialización de soluciones para…"
+    assert lore_db.analizar_titulo(c7)["tipo"] == "sin_texto_completo"
+
 
 def test_aplicar_rechaza_60_sin_aviso_y_escribe_el_resto():
     jobs = [oferta("a"), oferta("b", title="Otro")]
