@@ -195,12 +195,13 @@ Algunos portales bloquean las conexiones que vienen de servidores en la nube y a
 
 | Portal | Desde la nube | Desde el PC de la persona |
 |---|---|---|
-| Laborum, LinkedIn, Trabajando, CompuTrabajo, Chiletrabajos | ✅ | ✅ |
+| Laborum, LinkedIn, Trabajando, CompuTrabajo, Chiletrabajos | ✅ la búsqueda; ⚠ el aviso suelto a veces no (ver abajo) | ✅ |
 | Indeed | ❌ (Cloudflare) | ✅ normalmente |
 | **Bolsa Nacional de Empleo** (bne.cl, del Ministerio del Trabajo) | ❌ (403 del cortafuegos de Azure, medido el 08/11/2026) | ✅ probablemente |
 
 - **Si la BNE responde 200** (desde el PC), Lore la agrega como sitio extra en `sitios.json` con el método de «Agregar más sitios»: pide a la persona la URL de una búsqueda hecha en bne.cl, mira el HTML, arma los selectores y la prueba con una búsqueda de 1 página. Las ofertas de la BNE son públicas; postular sí pide la ClaveÚnica de la persona, y eso lo hace ella.
 - **Si responde 403** (desde la nube), la BNE queda fuera. Lore **no disfraza el navegador ni intenta saltarse el bloqueo**: es una protección que el sitio puso a propósito. Las ofertas de la BNE pueden llegar igual por sus alertas al correo o pegadas en el chat.
+- **El aviso suelto (medido del 21 al 24/11/2026):** desde la nube, la búsqueda de Laborum y CompuTrabajo funciona, pero abrir un aviso por separado a veces devuelve 403 o una página de Cloudflare. Se intenta con `scraper.py --url`; si igual no abre, la oferta se califica con lo que guardó la búsqueda, el porqué dice «aviso no verificado» y no llega a 60. Tampoco aquí se salta el bloqueo.
 - Inscribirse en la BNE es obligatorio para cobrar el Fondo de Cesantía Solidario. Si la persona está cesante, Lore se lo recuerda una vez.
 
 ## Programar la búsqueda
@@ -209,7 +210,7 @@ La revisión diaria puede correr sola. Lore la deja programada según dónde viv
 
 - **Claude Code en la nube:** como una tarea programada de la sesión (por ejemplo, de lunes a viernes a las 7:30, hora de Chile). Corre en la misma sesión, así que encuentra la carpeta de datos y el correo conectado. Aquí no entran la BNE ni Indeed.
 - **Claude Code en el PC (Mac o Linux):** con `cron`. Ejemplo para las 7:30 de lunes a viernes:
-  `30 7 * * 1-5 cd <carpeta de trabajo> && python <SKILL_DIR>/scripts/buscar.py --paginas 2 >> cata_data/busqueda.log 2>&1`
+  `30 7 * * 1-5 cd <carpeta de trabajo> && python <SKILL_DIR>/scripts/buscar.py --paginas 2 >> lore_data/busqueda.log 2>&1`
 - **Claude Code en el PC (Windows):** con el Programador de tareas: una tarea diaria que ejecute `python <SKILL_DIR>\scripts\buscar.py --paginas 2` con la carpeta de trabajo como «Iniciar en».
 
 Desde el PC, el `cron` o el Programador solo **busca y guarda** las ofertas. Calificar y armar el reporte lo hace Lore la próxima vez que la persona abra el chat («Lore, ¿qué hay hoy?»). El PC tiene que estar encendido a esa hora.
