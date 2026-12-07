@@ -42,7 +42,7 @@ Del más reciente al más antiguo. Cargos terminados, redactados siempre en pasa
 
 ## Preferencias de operación
 - **Modo de postulación:** Automático en navegador por defecto (ofertas 75+ verificadas con sesión iniciada) / Asistido manual.
-- **Correo Gmail:** Conectado (alertas, reclutadores, cuestionarios breves y archivo de acuses a etiqueta `trabajo`).
+- **Correo electrónico (cualquier proveedor con acceso):** (Gmail, Outlook/Hotmail, Yahoo o webmail; conector/CLI o sesión web abierta; alertas, reclutadores, cuestionarios breves y archivo de acuses a carpeta/etiqueta `trabajo`).
 - **Portales activos:** Laborum, Trabajando.cl, CompuTrabajo, Chiletrabajos, LinkedIn, Indeed, BNE (y los de `sitios.json`).
 
 ## Regla de oro

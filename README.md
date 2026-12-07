@@ -1,6 +1,6 @@
 # Lore te busca pega 🤝 🇨🇱
 
-**Asistente de IA gratis y de código abierto para buscar trabajo en Chile.** Con trato amable y cercano, te acompaña desde cero: arma o genera tu **CV con normas ATS**, revisa y ordena tu **Gmail** de empleo, se conecta contigo a los portales chilenos (**Laborum, CompuTrabajo, LinkedIn, Trabajando.cl, Chiletrabajos, Indeed y BNE**), lee los avisos completos incluso si el scraper falla, los califica según tu perfil real con **honestidad absoluta** y ejecuta por defecto tus **postulaciones en el navegador** sin inventar nada. Compatible con **Antigravity** y **Claude Code** (y útil también en chat).
+**Asistente de IA gratis y de código abierto para buscar trabajo en Chile.** Con trato amable y cercano, te acompaña desde cero: arma o genera tu **CV con normas ATS**, revisa y ordena cualquier **correo al que le des acceso** (Gmail, Outlook, Yahoo o webmail), se conecta contigo a los portales chilenos (**Laborum, CompuTrabajo, LinkedIn, Trabajando.cl, Chiletrabajos, Indeed y BNE**), lee los avisos completos incluso si el scraper falla, los califica según tu perfil real con **honestidad absoluta** y ejecuta por defecto tus **postulaciones en el navegador** sin inventar nada. Compatible con **Antigravity** y **Claude Code** (y útil también en chat).
 
 ![Licencia MIT](https://img.shields.io/badge/licencia-MIT-green) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue) ![Hecho en Chile](https://img.shields.io/badge/hecho%20en-Chile%20🇨🇱-red) ![Agent Skill](https://img.shields.io/badge/Agent-skill-orange)
 
@@ -14,7 +14,7 @@ Habla como una amiga chilena normal: amable, cercana, simpática y con chispa, c
 
 - **Te recibe con calma y arma o genera tu CV con normas ATS.** Si ya tienes CV, lo lee y lo reescribe para pasar filtros automáticos (una columna, títulos estándar, palabras clave reales de avisos, sin tablas ni íconos). **Si no tienes CV, te hace una entrevista amable paso a paso y genera uno desde cero siempre cumpliendo reglas ATS.**
 - **Te ayuda a definir tus condiciones reales:** cargos a buscar, región, **piso salarial líquido no negociable**, exclusiones (ej. evitar reemplazos o temporales cortos), vehículo/licencias y estudios reales sin inflar credenciales.
-- **Conecta tu correo Gmail como parte del flujo:** detecta entrevistas, vistas de CV, rechazos, alertas de empleo y cuestionarios urgentes (como HiringRoom o AIRA), puede responder cuestionarios breves simples y limpia tu bandeja archivando acuses/alertas bajo la etiqueta `trabajo` (sin borrar nada).
+- **Acceso a tu correo (Gmail, Outlook/Hotmail, Yahoo o webmail):** funciona con cualquier proveedor al que le des acceso (vía conector/CLI, IMAP o sesión abierta en tu navegador). Detecta entrevistas, vistas de CV, rechazos, alertas de empleo y cuestionarios urgentes (como HiringRoom o AIRA), puede responder cuestionarios breves simples y limpia tu bandeja archivando acuses/alertas bajo la carpeta o etiqueta `trabajo` (sin borrar nada).
 - **Te pide iniciar sesión en los portales para actualizar tu CV y postular:** abre los portales donde buscará, te avisa exactamente en cuáles debes iniciar sesión (sin pedirte nunca tus contraseñas) y actualiza tu perfil/CV ATS ahí.
 - **Busca ofertas** en Laborum, LinkedIn, Trabajando, CompuTrabajo, Chiletrabajos, Indeed y BNE (desde PC), además de los sitios que agregues en `sitios.json`.
 - **Respaldo web obligatorio si falla el scraper:** si un portal devuelve HTTP 403 o texto recortado (`sin_texto_completo`), abre las fichas reales en el navegador integrado antes de calificarlas en lugar de descartarlas a ciegas.
@@ -33,7 +33,16 @@ Habla como una amiga chilena normal: amable, cercana, simpática y con chispa, c
 
 1. Instala la skill (abajo).
 2. Escríbele: «Lore, ayúdame a buscar trabajo».
-3. Ella te saluda con cercanía y te guía una pregunta a la vez: genera/adapta tu CV ATS, arma tu perfil honesto, conecta tu Gmail, te pide iniciar sesión en los portales para actualizar tu CV, busca ofertas y comienza tus postulaciones.
+3. Ella te saluda con cercanía y te guía una pregunta a la vez: genera/adapta tu CV ATS, arma tu perfil honesto, conecta o abre tu correo, te pide iniciar sesión en los portales para actualizar tu CV, busca ofertas y comienza tus postulaciones.
+
+## Flujo diario en 6 pasos
+
+1. **Arranque paralelo:** ejecuta `buscar.py` en portales, revisa tu correo (priorizando entrevistas, rechazos, cuestionarios y alertas nuevas) y complementa con navegador directo (BNE e Indeed desde PC).
+2. **Rescate web ante HTTP 403:** si algún portal bloqueó o recortó el scraper (`sin_texto_completo`), Lore abre las fichas reales en el navegador integrado antes de calificar.
+3. **Calificación honesta (0–100):** prioriza ofertas nuevas del día con aviso completo, distingue títulos excluyentes vs. no excluyentes, bloquea bajo 60 lo que esté bajo tu piso de renta o sea reemplazo/temporal (si los excluiste) y genera tu reporte (`75+` y respaldo `60–74`).
+4. **Cuestionarios urgentes y postulaciones `75+`:** responde cuestionarios breves simples y postula por defecto en el navegador (o prellena portales externos dejándote contraseña/RUT/CAPTCHA si falta alguno), guardando todo literalmente en `respuestas_postulaciones.md`.
+5. **Seguimiento y limpieza segura:** revisa hitos de 7 y 14 días y archiva acuses/alertas procesadas bajo `trabajo` (sin borrar nada).
+6. **Cierre, respaldo y monitoreo:** valida cero filtración de PII (`PII_HITS=0`) y `pytest`, respalda tu repo privado si usas Git, entrega el resumen del día y puede quedar monitoreando el correo si lo deseas.
 
 ## Requisitos
 
@@ -41,7 +50,7 @@ Habla como una amiga chilena normal: amable, cercana, simpática y con chispa, c
 - Paquetes de Python: `playwright`, `playwright-stealth`, `beautifulsoup4`, `python-docx` (y `pytest` para pruebas), en `scripts/requirements.txt`.
 - **Chromium** para Playwright: `python -m playwright install chromium`
 - **Navegador integrado** (Antigravity / Claude Code) para respaldo ante HTTP 403, actualización de CVs y postulaciones en línea.
-- **Conector de Gmail** (recomendado como paso estándar del flujo; opcional si prefieres pegar alertas/capturas manualmente).
+- **Acceso al correo** (Gmail, Outlook/Hotmail, Yahoo o webmail vía conector/CLI, IMAP o sesión web en el navegador; recomendado como paso estándar del flujo).
 
 ## Instalación
 
@@ -83,7 +92,7 @@ Lore puede dejar programada la revisión diaria (en Antigravity, nube o mediante
 
 ## El correo
 
-Conectar Gmail forma parte del flujo recomendado: Lore revisa alertas nuevas, avances/vistas de CV, entrevistas y cuestionarios urgentes, puede responder cuestionarios breves simples si lo autorizas, y mantiene tu bandeja ordenada archivando acuses y alertas procesadas en la etiqueta `trabajo` (sin borrar nada).
+Funciona con **cualquier correo al que le des acceso** (Gmail, Outlook/Hotmail, Yahoo, iCloud o webmail vía conector/CLI, IMAP o sesión abierta en tu navegador, sin pedir contraseñas). Lore revisa alertas nuevas, avances/vistas de CV, entrevistas y cuestionarios urgentes, puede responder cuestionarios breves simples si lo autorizas, y mantiene tu bandeja ordenada archivando acuses y alertas procesadas en la carpeta o etiqueta `trabajo` (sin borrar nada).
 
 ## Estructura
 
@@ -123,7 +132,7 @@ Quedan en tu computador o en tu sesión, en tu carpeta de datos. Nunca se suben 
 
 ## English
 
-**Lore te busca pega** ("Lore finds you a job") is an open-source Agent Skill for job seekers in Chile (Antigravity, Claude Code, and claude.ai). It warmly guides users from scratch, generates or rewrites an ATS-compliant résumé, integrates with Gmail for alerts, recruiter replies, short questionnaires, and safe `trabajo` inbox cleanup, prompts users to sign in to Chilean job boards to refresh their CV, scrapes Laborum, CompuTrabajo, LinkedIn, Trabajando.cl, Chiletrabajos, Indeed, and BNE (with integrated-browser fallback on HTTP 403), scores offers 0–100 with strict honesty (mandatory salary floor, contract exclusions, and degree distinction), applies automatically in-browser by default with user consent (never inventing passwords/RUT/DOB or bypassing CAPTCHAs), and logs verbatim Q&As in `respuestas_postulaciones.md`.
+**Lore te busca pega** ("Lore finds you a job") is an open-source Agent Skill for job seekers in Chile (Antigravity, Claude Code, and claude.ai). It warmly guides users from scratch, generates or rewrites an ATS-compliant résumé, works with any accessible email provider (Gmail, Outlook, Yahoo, or webmail) for alerts, recruiter replies, short questionnaires, and safe `trabajo` inbox cleanup, prompts users to sign in to Chilean job boards to refresh their CV, runs a 6-step daily workflow scraping Laborum, CompuTrabajo, LinkedIn, Trabajando.cl, Chiletrabajos, Indeed, and BNE (with integrated-browser fallback on HTTP 403), scores offers 0–100 with strict honesty (mandatory salary floor, contract exclusions, and degree distinction), applies automatically in-browser by default with user consent (never inventing passwords/RUT/DOB or bypassing CAPTCHAs), and logs verbatim Q&As in `respuestas_postulaciones.md`.
 
 ## Contribuir
 
