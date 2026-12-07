@@ -1,4 +1,5 @@
 lore_data/
+cata_data/
 __pycache__/
 *.tmp
 .pytest_cache/
@@ -6,8 +7,13 @@ __pycache__/
 # Tus datos personales nunca van a este repositorio
 jobs_db.json
 perfil.md
+perfil_personalidad*.md
 cv_ats.md
 CV_*.docx
+CV_*.pdf
 postulaciones.md
+respuestas_postulaciones.md
 ajustes.json
+busquedas.txt
+sitios.json
 !templates/*

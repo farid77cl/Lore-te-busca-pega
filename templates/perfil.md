@@ -1,41 +1,49 @@
 # Perfil
 
-> Esta es la única fuente de verdad sobre ti. Lore, tu asistente, califica ofertas, responde formularios y escribe cartas **solo** con lo que está aquí: lo que no está escrito, no existe. Llénalo con datos reales y ponle fecha a cada cosa que confirmes.
+> Esta es la única fuente de verdad sobre ti. Lore, tu asistente, califica ofertas, responde formularios y escribe cartas **solo** con lo que está aquí: lo que no está escrito, no existe. **Siempre honestidad por sobre todo.** Ponle fecha a cada dato que confirmes.
 >
-> No pongas aquí tu teléfono, RUT ni fecha de nacimiento: este archivo puede terminar versionado.
+> No pongas aquí tu teléfono, RUT ni fecha de nacimiento: este archivo puede terminar versionado en tu respaldo privado.
 
 ## Situación actual
-- **Estado:** (empleada / cesante desde AAAA-MM-DD)
+- **Estado:** (empleada/o / cesante desde AAAA-MM-DD)
 - **Disponibilidad:** (inmediata / con aviso de N días)
 - **Años de experiencia:**
-- **Comuna donde vives y región donde buscas:** (la región también va en ajustes.json; puedes aceptar trabajo remoto)
-- **Pretensión de renta (líquida):**
-    - Para cargos tipo A (por ejemplo, analista): $____ – $____
-    - Para cargos tipo B (por ejemplo, con comisiones): base $____, total esperado $____
-- **Vehículo propio:** sí / no
-- **Licencia de conducir:** (clase y vigencia)
+- **Comuna donde vives y región donde buscas:** (la región también va en `ajustes.json`; puedes aceptar trabajo remoto)
+- **Pretensión de renta líquida:**
+    - **Piso salarial mínimo NO negociable:** $____ líquidos mensuales (prohibido postular bajo este monto, aunque diga "conversable")
+    - Para cargos tipo A (ej. analista / administrativo): $____ – $____ líquidos
+    - Para cargos tipo B (ej. comercial con comisiones): base $____, total esperado $____
+- **Vehículo propio:** sí (especificar exactamente: automóvil / motocicleta) / no
+- **Licencia de conducir:** (clase exacta y vigencia)
 - **Viajes:** (puntuales sí / ruta permanente no)
 
 ## Educación
-- **Título o grado** | Institución | Años | (titulado / egresado / incompleto)
-- **Cursos y diplomados** | Institución | Año
-- **Idiomas:** (nivel)
+- **Título, diplomado o carrera** | Institución | Años | (titulado / egresado / graduado / incompleto sin título)
+- **Cursos y certificaciones (ej. SENCE)** | Institución | Mes Año
+- **Idiomas:** (nivel real escrito y oral)
 
-> Ojo: un diplomado o un curso **no** es un título técnico ni profesional. Si un aviso exige título y tú no lo tienes, Lore lo dice.
+> Ojo: un diplomado o un curso **no** es un título técnico ni profesional, y una carrera incompleta no da título. Si un aviso exige título excluyente y no lo tienes, Lore lo dice siempre con honestidad.
 
 ## Experiencia laboral
-Del más reciente al más antiguo. Cargos terminados, en pasado.
+Del más reciente al más antiguo. Cargos terminados, redactados siempre en pasado.
 
 - **Cargo** | **Empresa** | Mes Año – Mes Año
-    - Qué hacías de verdad, con verbos concretos (cuadraba, creaba OC, lideraba un equipo de N).
-    - Herramientas que usabas a diario.
+    - Qué hacías de verdad, con verbos concretos en pasado (cuadraba, creaba OC, lideraba un equipo de N).
+    - Herramientas que usabas a diario y su módulo/versión real.
 
 ## Sistemas y herramientas
-- **Herramienta** | nivel real | dónde la usaste y cuánto tiempo
-- Lo que solo viste en un curso va aparte y no cuenta como experiencia.
+- **Herramienta (y módulos exactos, si aplica)** | nivel real | dónde la usaste y cuánto tiempo
+- Lo que solo viste en un curso va aparte y no cuenta como experiencia laboral.
 
-## Lo que no quieres
-- (cargos, rubros, comunas o condiciones que descartas)
+## Lo que no quieres y candados
+- Ofertas bajo el piso salarial líquido mínimo no negociable ($____).
+- (Ej. Evitar reemplazos de vacaciones/licencias o cargos temporales de plazo fijo corto).
+- (Otros cargos, rubros, comunas o turnos que descartas).
+
+## Preferencias de operación
+- **Modo de postulación:** Automático en navegador por defecto (ofertas 75+ verificadas con sesión iniciada) / Asistido manual.
+- **Correo Gmail:** Conectado (alertas, reclutadores, cuestionarios breves y archivo de acuses a etiqueta `trabajo`).
+- **Portales activos:** Laborum, Trabajando.cl, CompuTrabajo, Chiletrabajos, LinkedIn, Indeed, BNE (y los de `sitios.json`).
 
 ## Regla de oro
-Nada de inventar títulos, cargos, años ni herramientas.
+**Siempre honestidad sobre todo.** Prohibido inventar títulos, instituciones, cargos, años, herramientas, módulos o vehículo propio.
