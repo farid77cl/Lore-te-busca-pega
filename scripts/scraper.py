@@ -1,12 +1,12 @@
 """Scraper de ofertas laborales para Lore (portales de Chile).
 
-Fuentes: Laborum, LinkedIn, Trabajando.cl, CompuTrabajo.cl, Chiletrabajos e Indeed.
+Fuentes: Laborum, LinkedIn, Trabajando.cl, CompuTrabajo.cl, Chiletrabajos, Indeed y BNE.
 Solo se guardan ofertas de la región elegida en ajustes.json (por defecto,
 la Región Metropolitana), más las remotas si se aceptan.
 
 Decisiones importantes:
-  * Un solo navegador para las seis fuentes, que corren en paralelo.
-  * La base de datos NUNCA se sobrescribe con resultados vacios: si las seis
+  * Un solo navegador para los portales con navegador, más consulta directa a BNE, en paralelo.
+  * La base de datos NUNCA se sobrescribe con resultados vacios: si todas las
     fuentes fallan (bloqueo, cambio de HTML, sin internet) el archivo queda
     intacto y el proceso sale con codigo 1.
   * El historial es acumulativo: las ofertas de busquedas anteriores se
@@ -19,16 +19,19 @@ import json
 import re
 import sys
 import unicodedata
+import urllib.request
 from pathlib import Path
 from datetime import date
-from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, quote_plus, urlencode, urlsplit, urlunsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from bs4 import BeautifulSoup
 from playwright.async_api import async_playwright
 from playwright_stealth import Stealth
 
-import config
-import regiones
+import config  # noqa: E402
+import regiones  # noqa: E402
 
 # Región activa. main_scrape la carga desde ajustes.json; las pruebas la cambian.
 REGION = regiones.region("metropolitana")
@@ -88,7 +91,12 @@ async def scrape_laborum(browser, query, pages=1):
             )
             log(f"[Laborum] p{p_num}: {url}")
             try:
-                await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                resp = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                if resp is not None and resp.status >= 400:
+                    log(f"[Laborum] HTTP {resp.status} en p{p_num}; detengo esta fuente.")
+                    if resp.status in (401, 403, 429):
+                        break
+                    continue
                 await page.wait_for_timeout(5000)
                 soup = BeautifulSoup(await page.content(), "html.parser")
 
@@ -136,11 +144,16 @@ async def scrape_linkedin(browser, query, pages=1):
             start = p_num * 25
             url = (
                 f"https://www.linkedin.com/jobs/search?"
-                f"keywords={query.replace(' ', '%20')}&location={location_rm}&start={start}"
+                f"keywords={quote(query, safe='')}&location={location_rm}&start={start}"
             )
             log(f"[LinkedIn] p{p_num + 1}: {url}")
             try:
-                await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                resp = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                if resp is not None and resp.status >= 400:
+                    log(f"[LinkedIn] HTTP {resp.status} en p{p_num + 1}; detengo esta fuente.")
+                    if resp.status in (401, 403, 429):
+                        break
+                    continue
                 await page.wait_for_timeout(5000)
                 soup = BeautifulSoup(await page.content(), "html.parser")
 
@@ -180,14 +193,19 @@ async def scrape_linkedin(browser, query, pages=1):
 
 async def scrape_trabajando(browser, query, pages=1):
     jobs, seen = [], set()
-    query_encoded = query.replace(" ", "%20")
+    query_encoded = quote(query, safe="")
     context, page = await _new_page(browser)
     try:
         for p_num in range(1, pages + 1):
             url = f"https://www.trabajando.cl/trabajo-empleo/{query_encoded}?pagina={p_num}"
             log(f"[Trabajando] p{p_num}: {url}")
             try:
-                await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                resp = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                if resp is not None and resp.status >= 400:
+                    log(f"[Trabajando] HTTP {resp.status} en p{p_num}; detengo esta fuente.")
+                    if resp.status in (401, 403, 429):
+                        break
+                    continue
                 await page.wait_for_timeout(4000)
 
                 # Scroll para forzar la carga de resultados dinamicos.
@@ -255,7 +273,12 @@ async def scrape_computrabajo(browser, query, pages=1):
             url = f"{base}?q={query_encoded}&p={p_num}"
             log(f"[CompuTrabajo] p{p_num}: {url}")
             try:
-                await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                resp = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                if resp is not None and resp.status >= 400:
+                    log(f"[CompuTrabajo] HTTP {resp.status} en p{p_num}; detengo esta fuente.")
+                    if resp.status in (401, 403, 429):
+                        break
+                    continue
                 await page.wait_for_timeout(3500)
                 soup = BeautifulSoup(await page.content(), "html.parser")
 
@@ -317,7 +340,12 @@ async def scrape_chiletrabajos(browser, query, pages=1):
             url = f"https://www.chiletrabajos.cl/encuentra-un-empleo{offset}?{params}"
             log(f"[Chiletrabajos] p{p_num + 1}: {url}")
             try:
-                await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                resp = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                if resp is not None and resp.status >= 400:
+                    log(f"[Chiletrabajos] HTTP {resp.status} en p{p_num + 1}; detengo esta fuente.")
+                    if resp.status in (401, 403, 429):
+                        break
+                    continue
                 await page.wait_for_timeout(2500)
                 soup = BeautifulSoup(await page.content(), "html.parser")
 
@@ -411,7 +439,12 @@ async def scrape_indeed(browser, query, pages=1):
             url = "https://cl.indeed.com/jobs?" + urlencode({**params, "start": p_num * 10})
             log(f"[Indeed] p{p_num + 1}: {url}")
             try:
-                await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                resp = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                if resp is not None and resp.status >= 400:
+                    log(f"[Indeed] HTTP {resp.status} en p{p_num + 1}; detengo esta fuente.")
+                    if resp.status in (401, 403, 429):
+                        break
+                    continue
                 await page.wait_for_timeout(4000)
                 titulo = slugify(await page.title()).replace("-", " ")
                 if any(b in titulo for b in INDEED_BLOQUEO):
@@ -430,6 +463,67 @@ async def scrape_indeed(browser, query, pages=1):
     finally:
         await context.close()
     log(f"[Indeed] {len(jobs)} ofertas.")
+    return jobs
+
+
+def _fetch_bne_page(query, page_index, size=20):
+    """Consulta una página del buscador JSON de la nueva BNE (bne.gob.cl)."""
+    url = f"https://bne.gob.cl/api/ofertas/busqueda?page={page_index}&size={size}"
+    payload = json.dumps({"textoBusqueda": query}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={"Content-Type": "application/json", "User-Agent": config.USER_AGENT},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+async def scrape_bne(query, pages=1):
+    """Extrae ofertas desde el API público de la Bolsa Nacional de Empleo (bne.gob.cl)."""
+    jobs, seen = [], set()
+    for p_num in range(pages):
+        log(f"[BNE] p{p_num + 1}: query='{query}'")
+        try:
+            data = await asyncio.to_thread(_fetch_bne_page, query, p_num, 20)
+        except Exception as e:
+            log(f"[BNE] error en p{p_num + 1}: {e}")
+            break
+        items = data.get("content") or []
+        if not items:
+            log(f"[BNE] sin ofertas en p{p_num + 1}, corto aqui.")
+            break
+        for item in items:
+            oid = item.get("id")
+            if not oid:
+                continue
+            link = f"https://bne.gob.cl/ofertas/{oid}"
+            if link in seen:
+                continue
+            seen.add(link)
+            empresa = (item.get("empresario") or {}).get("nombreComercial")
+            comuna = (item.get("comuna") or {}).get("nombre")
+            region = (item.get("region") or {}).get("nombre")
+            location = ", ".join(x for x in (comuna, region) if x)
+            rango = (item.get("rangoSalarial") or {}).get("nombre")
+            jornada = (item.get("jornadaLaboral") or {}).get("nombre")
+            meta = " | ".join(x for x in (rango, jornada) if x)
+            desc = (item.get("descripcion") or "").strip()
+            if meta:
+                desc = f"{meta}. {desc}" if desc else meta
+            jobs.append(_job(
+                title=item.get("nombrePuesto"),
+                company=empresa,
+                location=location or None,
+                status=item.get("fechaPublicacion"),
+                link=link,
+                description=desc[:config.MAX_DESCRIPCION],
+                source="BNE",
+            ))
+        if data.get("last"):
+            break
+    log(f"[BNE] {len(jobs)} ofertas.")
     return jobs
 
 
@@ -518,7 +612,12 @@ async def scrape_sitio(browser, query, pages, sitio):
             url = url_sitio(sitio, query, p_num)
             log(f"[{nombre}] p{p_num}: {url}")
             try:
-                await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                resp = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                if resp is not None and resp.status >= 400:
+                    log(f"[{nombre}] HTTP {resp.status} en p{p_num}; detengo esta fuente.")
+                    if resp.status in (401, 403, 429):
+                        break
+                    continue
                 await page.wait_for_timeout(int(sitio.get("espera_ms", 3000)))
                 nuevas = [j for j in parsear_sitio(await page.content(), sitio) if j["link"] not in seen]
                 if not nuevas:
@@ -615,6 +714,8 @@ def _fuente_de(url):
         return "Indeed"
     if "laborum.cl" in url:
         return "Laborum"
+    if "bne.gob.cl" in url or "bne.cl" in url:
+        return "BNE"
     for sitio in cargar_sitios_extra():
         dominio = urlsplit(sitio["url"]).netloc.removeprefix("www.")
         if dominio and dominio in url:
@@ -625,6 +726,15 @@ def _fuente_de(url):
 def _html_a_texto(fragmento):
     """El campo description del JSON-LD viene con etiquetas HTML dentro."""
     return BeautifulSoup(fragmento or "", "html.parser").get_text(" ", strip=True)
+
+
+def _es_job_posting(item):
+    if not isinstance(item, dict):
+        return False
+    tipo = item.get("@type")
+    if tipo == "JobPosting":
+        return True
+    return isinstance(tipo, list) and "JobPosting" in tipo
 
 
 def _extraer_json_ld(soup):
@@ -642,8 +752,14 @@ def _extraer_json_ld(soup):
         except (json.JSONDecodeError, TypeError):
             continue
 
-        for item in (data if isinstance(data, list) else [data]):
-            if not isinstance(item, dict) or item.get("@type") != "JobPosting":
+        candidatos = []
+        for raiz in (data if isinstance(data, list) else [data]):
+            if isinstance(raiz, dict) and isinstance(raiz.get("@graph"), list):
+                candidatos.extend(raiz["@graph"])
+            candidatos.append(raiz)
+
+        for item in candidatos:
+            if not _es_job_posting(item):
                 continue
 
             org = item.get("hiringOrganization")
@@ -661,7 +777,7 @@ def _extraer_json_ld(soup):
                 "title": item.get("title"),
                 "company": company,
                 "location": ", ".join(p for p in partes if p) or None,
-                "description": _html_a_texto(item.get("description"))[:4000],
+                "description": _html_a_texto(item.get("description"))[:config.MAX_DESCRIPCION],
             }
     return None
 
@@ -678,9 +794,20 @@ async def scrape_job_by_url(url):
                 if url is None:
                     return None
             log(f"[URL] analizando {url}")
-            await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            resp = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            if resp is not None and resp.status >= 400:
+                log(f"[URL] HTTP {resp.status} al abrir {url}")
+                return None
             await page.wait_for_timeout(3000)
+            titulo_pag = (await page.title() or "").strip().lower()
+            if any(b in titulo_pag for b in ("just a moment", "access denied", "attention required")):
+                log(f"[URL] bloqueo anti-bot ({titulo_pag!r}) en {url}")
+                return None
             soup = BeautifulSoup(await page.content(), "html.parser")
+            h1_pag = (soup.find("h1").get_text(strip=True).lower() if soup.find("h1") else "")
+            if any(b in h1_pag for b in ("just a moment", "access denied", "attention required")):
+                log(f"[URL] bloqueo anti-bot ({h1_pag!r}) en {url}")
+                return None
 
             fuente = _fuente_de(url)
             # Si hay tarjetas de oferta, esto es un listado y no una ficha.
@@ -725,14 +852,27 @@ async def scrape_job_by_url(url):
                     soup = BeautifulSoup(await page.content(), "html.parser")
                 except Exception:
                     log("[URL] #detalleOferta no aparecio, uso el HTML disponible.")
-                title_tag = soup.find("h1") or soup.select_one("#detalleOferta h2")
-                company_tag = soup.select_one("#detalleOferta .empresa") or soup.select_one(
-                    "#detalleOferta span"
-                )
-                loc_tag = soup.select_one("#detalleOferta .ubicacion") or soup.select_one(
-                    "#detalleOferta .ciudad"
-                )
-                desc_tag = soup.select_one("#detalleOferta")
+                detalle = soup.select_one("#detalleOferta")
+                if detalle:
+                    h_cand = detalle.select_one("h1, h2")
+                    if h_cand and "regresa a tu" not in h_cand.get_text(" ", strip=True).lower():
+                        title_tag = h_cand
+                    else:
+                        title_tag = next(
+                            (cand for cand in soup.find_all("h1")
+                             if "regresa a tu" not in cand.get_text(" ", strip=True).lower()),
+                            None,
+                        )
+                    company_tag = detalle.select_one(".empresa") or detalle.select_one("span")
+                    loc_tag = detalle.select_one(".ubicacion") or detalle.select_one(".ciudad")
+                    desc_tag = detalle
+                else:
+                    title_tag = next(
+                        (cand for cand in soup.find_all("h1")
+                         if "regresa a tu" not in cand.get_text(" ", strip=True).lower()),
+                        None,
+                    )
+                    company_tag = loc_tag = desc_tag = None
                 if title_tag:
                     title = title_tag.get_text(strip=True)
                 if company_tag:
@@ -764,7 +904,7 @@ async def scrape_job_by_url(url):
                     description = desc_tag.get_text(" ", strip=True)[:config.MAX_DESCRIPCION]
 
             else:
-                source = "Laborum"
+                source = fuente
                 title_tag = soup.find("h1")
                 company_tag = soup.find("h2")
                 desc_tag = soup.find(
@@ -809,12 +949,20 @@ def load_db():
         return []
 
 
+_PLACEHOLDER_DESC = {
+    "",
+    "ver detalles en linkedin.",
+    "ver descripcion completa en computrabajo.",
+    "ver descripción completa en computrabajo.",
+}
+
+
 def merge_jobs(old_jobs, new_jobs):
     """Fusiona resultados frescos con el historial, sin perder nada.
 
-    Conserva 'applied', 'notes' y 'first_seen' de las ofertas ya conocidas, y
-    mantiene las ofertas antiguas que no aparecieron en esta busqueda (una
-    busqueda de 'SAP' no debe borrar los resultados de 'Analista').
+    Conserva 'applied', 'notes', 'first_seen' y evaluaciones de las ofertas ya
+    conocidas, y mantiene las ofertas antiguas que no aparecieron en esta
+    busqueda (una busqueda de 'SAP' no debe borrar los resultados de 'Analista').
     """
     today = date.today().isoformat()
     merged = {}
@@ -833,10 +981,37 @@ def merge_jobs(old_jobs, new_jobs):
             job["applied"] = previo.get("applied", False)
             job["notes"] = previo.get("notes", "")
             job["first_seen"] = previo.get("first_seen", today)
-            # La nota de Lore, el texto del aviso y su marca de reportada se conservan.
-            for campo in ("score", "score_detalle", "score_fecha", "aviso_texto", "reportada"):
+            # La nota de Lore, el texto del aviso, cierre y origen se conservan.
+            for campo in (
+                "score", "score_detalle", "score_fecha", "aviso_texto",
+                "reportada", "cerrada", "origen", "requisito_titulo",
+            ):
                 if campo in previo:
                     job[campo] = previo[campo]
+
+            prev_title = (previo.get("title") or "").strip()
+            new_title = (job.get("title") or "").strip()
+            if (
+                prev_title
+                and new_title.endswith(("...", "…"))
+                and not prev_title.endswith(("...", "…"))
+                and len(prev_title) > len(new_title)
+            ):
+                job["title"] = previo["title"]
+
+            prev_desc = (previo.get("description") or "").strip()
+            new_desc = (job.get("description") or "").strip()
+            if prev_desc:
+                if (
+                    (new_desc.lower() in _PLACEHOLDER_DESC and prev_desc.lower() not in _PLACEHOLDER_DESC)
+                    or (
+                        new_desc.endswith(("...", "…"))
+                        and not prev_desc.endswith(("...", "…"))
+                        and len(prev_desc) > len(new_desc)
+                    )
+                    or not new_desc
+                ):
+                    job["description"] = previo["description"]
         else:
             job["applied"] = False
             job["notes"] = ""
@@ -859,14 +1034,15 @@ def save_db(jobs):
 
     Si el proceso muere a mitad de escritura, jobs_db.json queda intacto.
     """
+    config.JOBS_DB.parent.mkdir(parents=True, exist_ok=True)
     tmp = config.JOBS_DB.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
+    with open(tmp, "w", encoding="utf-8", newline="\r\n") as f:
         json.dump(jobs, f, indent=4, ensure_ascii=False)
     tmp.replace(config.JOBS_DB)
 
 
 async def main_scrape(query, pages=1):
-    """Scrapea las seis fuentes (más los sitios de sitios.json) en paralelo y fusiona con el historial.
+    """Scrapea las siete fuentes (más los sitios de sitios.json) en paralelo y fusiona con el historial.
 
     Devuelve True si se guardo algo, False si no hubo resultados.
     """
@@ -876,6 +1052,7 @@ async def main_scrape(query, pages=1):
     INCLUIR_REMOTO = bool(ajustes.get("incluir_remoto", True))
     log(f"[Región] {REGION['nombre']}" + (" + remotos" if INCLUIR_REMOTO else ""))
     extras = cargar_sitios_extra()
+    _EXTRAS_FILTRADOS_EN_URL.clear()
     _EXTRAS_FILTRADOS_EN_URL.update(s["nombre"] for s in extras if s.get("filtra_region_en_url"))
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
@@ -887,6 +1064,7 @@ async def main_scrape(query, pages=1):
                 scrape_computrabajo(browser, query, pages),
                 scrape_chiletrabajos(browser, query, pages),
                 scrape_indeed(browser, query, pages),
+                scrape_bne(query, pages),
                 *(scrape_sitio(browser, query, pages, s) for s in extras),
                 return_exceptions=True,
             )
@@ -895,7 +1073,7 @@ async def main_scrape(query, pages=1):
 
     new_jobs = []
     fuentes = ("Laborum", "LinkedIn", "Trabajando", "CompuTrabajo", "Chiletrabajos", "Indeed",
-               *(s["nombre"] for s in extras))
+               "BNE", *(s["nombre"] for s in extras))
     for fuente, res in zip(fuentes, resultados):
         if isinstance(res, Exception):
             log(f"[{fuente}] fallo completo: {res}")

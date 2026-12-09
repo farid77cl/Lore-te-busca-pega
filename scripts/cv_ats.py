@@ -34,6 +34,7 @@ versionado: va solo dentro del .docx.
 import argparse
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -55,13 +56,17 @@ MESES = r"(ene|feb|mar|abr|may|jun|jul|ago|sep|sept|oct|nov|dic)[a-z]*\.?"
 FECHA = re.compile(rf"({MESES}\s+)?(19|20)\d\d", re.I)
 EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿⭐✅❌✔✖⬆-⬇]")
 SIMBOLOS_RAROS = re.compile(r"[★☆●◆◇■□▪▫►▶✓✔✗✘➤➢→⇒]")
-TELEFONO = re.compile(r"(\+?56\s*)?9[\s.-]?\d{4}[\s.-]?\d{4}")
+TELEFONO = re.compile(r"(?<!\d)(?:\+?56\s*)?9[\s.-]?\d{4}[\s.-]?\d{4}(?!\d)")
+RUT = re.compile(r"(?<!\d)\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b")
+FECHA_NAC = re.compile(r"(?i)\b(?:fecha\s+de\s+nacimiento|f\.?\s*nac\.?|nacimiento\s*:)")
+
+
+def _ascii(texto):
+    return unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode("ascii")
 
 
 def _normalizar(texto):
-    import unicodedata
-    texto = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
-    return texto.lower().strip()
+    return _ascii(texto).lower().strip()
 
 
 def parsear(md):
@@ -126,7 +131,32 @@ def revisar(md):
         avisos.append("Hay una imagen: el ATS no la lee y la foto no se usa en un CV ATS.")
     if TELEFONO.search(md):
         avisos.append("Hay un teléfono escrito en el archivo: pásalo con --telefono para que no quede guardado.")
+    if RUT.search(md):
+        avisos.append("Hay un RUT escrito en el archivo: quítalo para no exponer datos personales.")
+    if FECHA_NAC.search(md):
+        avisos.append("Hay una fecha de nacimiento escrita en el archivo: quítala para no exponer datos personales.")
     return avisos
+
+
+_LINK_MD = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+_INLINE_MD = re.compile(r"(\*\*[^*\n]+?\*\*|\*[^*\n]+?\*)")
+
+
+def _agregar_runs_markdown(p, texto):
+    """Convierte `[etiqueta](url)`, `**negrita**` y `*cursiva*` en runs nativos de Word."""
+    limpio = _LINK_MD.sub(r"\1 (\2)", texto or "")
+    pos = 0
+    for m in _INLINE_MD.finditer(limpio):
+        if m.start() > pos:
+            p.add_run(limpio[pos:m.start()])
+        token = m.group(0)
+        if token.startswith("**"):
+            p.add_run(token[2:-2]).bold = True
+        else:
+            p.add_run(token[1:-1]).italic = True
+        pos = m.end()
+    if pos < len(limpio):
+        p.add_run(limpio[pos:])
 
 
 def a_docx(md, salida, telefono=None):
@@ -154,8 +184,9 @@ def a_docx(md, salida, telefono=None):
     if telefono:
         contacto.append(telefono)
     if contacto:
-        p = doc.add_paragraph(" · ".join(contacto))
+        p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        _agregar_runs_markdown(p, " · ".join(contacto))
 
     for titulo, bloques in cv["secciones"]:
         p = doc.add_paragraph()
@@ -168,18 +199,25 @@ def a_docx(md, salida, telefono=None):
                 partes = [x.strip() for x in texto.split("|")]
                 p = doc.add_paragraph()
                 p.paragraph_format.space_before = Pt(6)
-                p.add_run(partes[0]).bold = True
+                p.add_run(_LINK_MD.sub(r"\1 (\2)", partes[0]).replace("**", "")).bold = True
                 if len(partes) > 1:
-                    p.add_run(" | " + " | ".join(partes[1:]))
+                    _agregar_runs_markdown(p, " | " + " | ".join(partes[1:]))
             elif tipo == "vineta":
-                doc.add_paragraph(texto, style="List Bullet")
+                p = doc.add_paragraph(style="List Bullet")
+                _agregar_runs_markdown(p, texto)
             else:
-                doc.add_paragraph(texto)
+                p = doc.add_paragraph()
+                _agregar_runs_markdown(p, texto)
     doc.save(salida)
     return salida
 
 
 def _cli(argv=None):
+    for flujo in (sys.stdout, sys.stderr):
+        try:
+            flujo.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     p = argparse.ArgumentParser(description="CV con normas ATS")
     sub = p.add_subparsers(dest="cmd", required=True)
     rv = sub.add_parser("revisar")
@@ -198,7 +236,8 @@ def _cli(argv=None):
         print("CV listo para ATS." if not avisos else f"{len(avisos)} cosa(s) por corregir.")
         sys.exit(1 if avisos else 0)
     nombre = parsear(md)["nombre"] or "CV"
-    salida = a.out or str(Path(a.cv).with_name("CV_" + re.sub(r"\W+", "_", nombre).strip("_") + ".docx"))
+    ascii_slug = re.sub(r"[^A-Za-z0-9]+", "_", _ascii(nombre)).strip("_") or "CV"
+    salida = a.out or str(Path(a.cv).with_name(f"CV_{ascii_slug}.docx"))
     print(f"docx: {a_docx(md, salida, a.telefono)}")
 
 

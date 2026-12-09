@@ -162,3 +162,98 @@ def test_agregar_salta_las_que_ya_estan():
     n = lore_db.agregar(jobs, [oferta("a"), {"title": "X", "company": "Y", "link": "b"}],
                         "2026-11-05", origen="correo")
     assert n == 1 and jobs[1]["origen"] == "correo" and jobs[1]["first_seen"] == "2026-11-05"
+
+
+def test_fmt_detalle_y_reporte_con_detalle_str(tmp_path, capsys):
+    assert "H:30" in lore_db._fmt_detalle(nota(80))
+    assert lore_db._fmt_detalle("Nota heredada en texto") == "Nota heredada en texto"
+    assert lore_db._fmt_detalle(None) == "(sin detalle)"
+
+    db = tmp_path / "db.json"
+    lore_db.guardar([
+        oferta("a", title="Asistente Comercial", company="Uno", score=78,
+               score_detalle="Evaluación legacy en texto", aviso_texto="Aviso completo"),
+        oferta("b", title="Asistente Comercial Dos", company="Dos", score=55,
+               score_detalle="Detalle legacy título", aviso_texto="Aviso completo"),
+    ], db)
+    lore_db._cli(["reporte", "--db", str(db), "--fecha", "2026-10-19", "--titulo", "asistente comercial"])
+    out = capsys.readouterr().out
+    assert "Evaluación legacy en texto" in out
+    assert "Detalle legacy título" in out
+
+
+def test_analizar_titulo_no_excluyente_y_no_indispensable():
+    for texto in (
+        "Requisitos: Título profesional (no excluyente) en Administración.",
+        "Formación: Título técnico o universitario no indispensable.",
+        "Título profesional no es excluyente si cuentas con experiencia.",
+    ):
+        assert lore_db.analizar_titulo(texto)["tipo"] == "no_excluyente", texto
+
+
+def test_heredar_propaga_estados_y_titulos_truncados():
+    jobs = [
+        oferta("a", title="Analista de Control de Gestión y Presupuesto", company="ACME SpA",
+               score=82, score_detalle=nota(82), score_fecha="2026-10-12",
+               aviso_texto="Aviso completo", requisito_titulo={"tipo": "no_excluyente", "extracto": "x"},
+               applied=True, reportada="2026-10-12"),
+        oferta("b", title="Analista de Control de Gestión y...", company="ACME SpA"),
+        oferta("c", title="Analista de Control de Gestión y...", company="Empresa Confidencial"),
+    ]
+    assert lore_db.heredar(jobs) == 1
+    assert jobs[1]["score"] == 82
+    assert jobs[1]["applied"] is True
+    assert jobs[1]["reportada"] == "2026-10-12"
+    assert jobs[1]["requisito_titulo"]["tipo"] == "no_excluyente"
+    assert "score" not in jobs[2]
+
+
+def test_cerrar_y_postular_propagan_a_gemelas(tmp_path):
+    db = tmp_path / "db.json"
+    jobs = [
+        oferta("a", title="Analista Contable", company="Beta SA", score=80, score_detalle=nota(80)),
+        oferta("b", title="ANALISTA CONTABLE", company="Beta SA", score=80, score_detalle=nota(80)),
+        oferta("c", title="Otro Cargo", company="Gamma"),
+    ]
+    assert lore_db.cerrar(jobs, "a", "Portal: aviso cerrado", "2026-10-20")
+    assert jobs[0]["cerrada"]["evidencia"] == "Portal: aviso cerrado"
+    assert jobs[1]["cerrada"]["evidencia"] == "Portal: aviso cerrado"
+    assert "cerrada" not in jobs[2]
+
+    n = lore_db.postular(jobs, "a", nota="Postulado en portal")
+    assert n == 2 and jobs[0]["applied"] is True and jobs[1]["applied"] is True
+    assert jobs[0]["notes"] == "Postulado en portal"
+    assert jobs[2]["applied"] is False
+
+    lore_db.guardar(jobs, db)
+    lore_db._cli(["--db", str(db), "postular", "c", "--nota", "Manual"])
+    lore_db._cli(["postular", "c", "--db", str(db)])
+    cargados = lore_db.cargar(db)
+    assert cargados[2]["applied"] is True
+
+
+def test_reporte_prioriza_hoy_y_excluye_gemelas_cerradas():
+    jobs = [
+        oferta("old_high", title="Antigua Alta", company="X", first_seen="2026-10-10",
+               score=92, score_detalle=nota(92)),
+        oferta("new_mid", title="Nueva Hoy", company="Y", first_seen="2026-10-19",
+               score=76, score_detalle=nota(76)),
+        oferta("closed_1", title="Asistente Comercial", company="Z", score=88,
+               score_detalle=nota(88), cerrada={"fecha": "2026-10-18", "evidencia": "cerrada"}),
+        oferta("closed_2", title="Asistente Comercial", company="Z", score=88,
+               score_detalle=nota(88)),
+    ]
+    elegidas, _ = lore_db.reporte(jobs, date(2026, 10, 19))
+    assert [j["link"] for j in elegidas] == ["new_mid", "old_high"]
+    assert lore_db.seccion_titulo(jobs, "asistente comercial") == []
+
+
+def test_aplicar_valida_aviso_espacios_y_normaliza_detalle_str():
+    jobs = [oferta("a"), oferta("b", title="Otro")]
+    res = [
+        {"links": ["a"], "score": 65, "score_detalle": "x", "aviso_texto": "   "},
+        {"links": ["b"], "score": 50, "score_detalle": "Resumen texto", "aviso_texto": ""},
+    ]
+    escritas, errores = lore_db.aplicar(jobs, res, "2026-10-19")
+    assert escritas == 1 and len(errores) == 1
+    assert jobs[1]["score_detalle"] == {"porque": "Resumen texto"}

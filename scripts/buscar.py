@@ -16,6 +16,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 
 
+def _configurar_utf8():
+    for flujo in (sys.stdout, sys.stderr):
+        try:
+            flujo.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def leer_busquedas(ruta=config.BUSQUEDAS):
     if not Path(ruta).exists():
         sys.exit(f"No encuentro {ruta}. Copia templates/busquedas.txt (y si quieres templates/sitios.json) a tu carpeta de datos.")
@@ -24,15 +32,34 @@ def leer_busquedas(ruta=config.BUSQUEDAS):
 
 
 def main():
+    _configurar_utf8()
     p = argparse.ArgumentParser()
     p.add_argument("--paginas", type=int, default=2)
+    p.add_argument("--timeout", type=int, default=300)
     a = p.parse_args()
     for q in leer_busquedas():
         print(f"=== {q}", flush=True)
-        r = subprocess.run([sys.executable, str(config.SCRAPER_PATH), q, str(a.paginas)],
-                           capture_output=True, text=True)
+        try:
+            r = subprocess.run(
+                [sys.executable, str(config.SCRAPER_PATH), q, str(a.paginas)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=a.timeout,
+            )
+        except subprocess.TimeoutExpired:
+            print(f"[buscar] TIMEOUT ({a.timeout}s) en '{q}'", flush=True)
+            continue
         resumen = [l for l in r.stderr.splitlines() if "[DB]" in l]
-        print(resumen[-1] if resumen else "(sin resultados)", flush=True)
+        if resumen:
+            print(resumen[-1], flush=True)
+        elif r.returncode != 0:
+            cola = [l for l in r.stderr.splitlines() if l.strip()][-3:]
+            detalle = " | ".join(cola) if cola else f"código {r.returncode}"
+            print(f"[buscar] ERROR (código {r.returncode}) en '{q}': {detalle}", flush=True)
+        else:
+            print("(sin resultados)", flush=True)
     print("FIN")
 
 

@@ -16,8 +16,13 @@
 - **Vehículo propio:** sí (especificar exactamente: automóvil / motocicleta) / no
 - **Licencia de conducir:** (clase exacta y vigencia)
 - **Viajes:** (puntuales sí / ruta permanente no)
+- **Turnos y horarios:** (ej. horario oficina lunes a viernes; acepta / no acepta turnos rotativos, fines de semana o festivos)
+- **Inclusión laboral (Ley 21.015):** (sin discapacidad / con discapacidad o credencial SENADIS: Sí / No — para preguntas estándar de portales)
+- **Último sueldo líquido / renta actual:** (opcional, solo si algún ATS externo lo solicita)
+- **Nacionalidad / permiso de trabajo en Chile:** (chilena / residencia definitiva / permiso vigente)
 
 ## Educación
+- **Nivel educacional exacto para dropdowns ATS:** (ej. Enseñanza Media Completa / Técnico Nivel Superior Incompleto / Técnico Titulado / Universitario Incompleto / Universitario Titulado)
 - **Título, diplomado o carrera** | Institución | Años | (titulado / egresado / graduado / incompleto sin título)
 - **Cursos y certificaciones (ej. SENCE)** | Institución | Mes Año
 - **Idiomas:** (nivel real escrito y oral)

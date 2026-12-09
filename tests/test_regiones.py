@@ -54,3 +54,27 @@ def test_ajustes(tmp_path):
     ruta.write_text(json.dumps({"region": "atlantida"}), encoding="utf-8")
     with pytest.raises(ValueError):
         regiones.cargar_ajustes(ruta)
+
+
+def test_es_remoto_tolera_none_y_remota():
+    assert not regiones.es_remoto({"location": None, "title": None})
+    assert regiones.es_remoto({"location": "Modalidad Remota", "title": "Analista"})
+    assert regiones.es_de_la_region(oferta("Chile", titulo="Contadora Remota"),
+                                   regiones.region("atacama"), incluir_remoto=True)
+
+
+def test_regiones_homonimas_no_cruzan():
+    los_rios = regiones.region("los_rios")
+    los_lagos = regiones.region("los_lagos")
+    aysen = regiones.region("aysen")
+    ohiggins = regiones.region("ohiggins")
+
+    assert not regiones.es_de_la_region(oferta("Puerto Montt, Región de Los Lagos"), los_rios)
+    assert regiones.es_de_la_region(oferta("Puerto Montt, Región de Los Lagos"), los_lagos)
+    assert regiones.es_de_la_region(oferta("Los Lagos, Región de Los Ríos"), los_rios)
+    assert not regiones.es_de_la_region(oferta("Los Lagos, Región de Los Ríos"), los_lagos)
+
+    assert not regiones.es_de_la_region(oferta("Rancagua, Región de O'Higgins"), aysen)
+    assert regiones.es_de_la_region(oferta("Rancagua, Región de O'Higgins"), ohiggins)
+    assert regiones.es_de_la_region(oferta("Villa O'Higgins, Región de Aysén"), aysen)
+    assert not regiones.es_de_la_region(oferta("Villa O'Higgins, Región de Aysén"), ohiggins)

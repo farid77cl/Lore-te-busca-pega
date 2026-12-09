@@ -148,7 +148,27 @@ REGIONES = {
 }
 
 TODO_CHILE = "todo_chile"
-REMOTO = ("remoto", "remote", "teletrabajo", "home office", "100% online")
+REMOTO = ("remoto", "remota", "remote", "teletrabajo", "home office", "100% online")
+
+_FRASES_REGION = {
+    "arica_parinacota": ("region de arica", "arica y parinacota"),
+    "tarapaca": ("region de tarapaca",),
+    "antofagasta": ("region de antofagasta",),
+    "atacama": ("region de atacama",),
+    "coquimbo": ("region de coquimbo",),
+    "valparaiso": ("region de valparaiso",),
+    "metropolitana": ("region metropolitana", "metropolitana de santiago"),
+    "ohiggins": ("region de o higgins", "region de ohiggins", "region del libertador",
+                 "libertador general bernardo o higgins"),
+    "maule": ("region del maule", "region de maule"),
+    "nuble": ("region de nuble", "region del nuble"),
+    "biobio": ("region del biobio", "region de biobio", "region del bio bio", "region de bio bio"),
+    "araucania": ("region de la araucania", "region de araucania"),
+    "los_rios": ("region de los rios",),
+    "los_lagos": ("region de los lagos",),
+    "aysen": ("region de aysen", "region aysen"),
+    "magallanes": ("region de magallanes",),
+}
 
 
 def normalizar(texto):
@@ -183,8 +203,20 @@ def region(clave):
 
 
 def es_remoto(job):
-    texto = normalizar(" ".join((job.get("location", ""), job.get("title", ""))))
+    texto = normalizar(" ".join((job.get("location") or "", job.get("title") or "")))
     return any(normalizar(r) in texto for r in REMOTO)
+
+
+def _menciona_otra_region(lugar, clave_objetivo):
+    """True si `lugar` nombra explícitamente otra región y NO la región objetivo."""
+    if any(re.search(rf"\b{f}\b", lugar) for f in _FRASES_REGION.get(clave_objetivo, ())):
+        return False
+    for clave, frases in _FRASES_REGION.items():
+        if clave == clave_objetivo:
+            continue
+        if any(re.search(rf"\b{f}\b", lugar) for f in frases):
+            return True
+    return False
 
 
 def es_de_la_region(job, datos, incluir_remoto=True):
@@ -195,5 +227,7 @@ def es_de_la_region(job, datos, incluir_remoto=True):
         return True
     if incluir_remoto and es_remoto(job):
         return True
-    lugar = normalizar(job.get("location", ""))
+    lugar = normalizar(job.get("location") or "")
+    if _menciona_otra_region(lugar, datos["clave"]):
+        return False
     return any(re.search(rf"\b{c}\b", lugar) for c in datos["comunas"])

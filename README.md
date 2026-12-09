@@ -13,13 +13,13 @@ Habla como una amiga chilena normal: amable, cercana, simpática y con chispa, c
 ## Qué hace
 
 - **Te recibe con calma y arma o genera tu CV con normas ATS.** Si ya tienes CV, lo lee y lo reescribe para pasar filtros automáticos (una columna, títulos estándar, palabras clave reales de avisos, sin tablas ni íconos). **Si no tienes CV, te hace una entrevista amable paso a paso y genera uno desde cero siempre cumpliendo reglas ATS.**
-- **Te ayuda a definir tus condiciones reales:** cargos a buscar, región, **piso salarial líquido no negociable**, exclusiones (ej. evitar reemplazos o temporales cortos), vehículo/licencias y estudios reales sin inflar credenciales.
+- **Te ayuda a definir tus condiciones reales:** cargos a buscar, región, **piso salarial líquido no negociable** (y último sueldo líquido opcional si algún ATS lo exige), exclusiones (reemplazos/temporales cortos, turnos/fines de semana), vehículo/licencias, Ley 21.015 y nivel educacional exacto para dropdowns sin inflar credenciales.
 - **Acceso a tu correo (Gmail, Outlook/Hotmail, Yahoo o webmail):** funciona con cualquier proveedor al que le des acceso (vía conector/CLI, IMAP o sesión abierta en tu navegador). Detecta entrevistas, vistas de CV, rechazos, alertas de empleo y cuestionarios urgentes (como HiringRoom o AIRA), puede responder cuestionarios breves simples y limpia tu bandeja archivando acuses/alertas bajo la carpeta o etiqueta `trabajo` (sin borrar nada).
 - **Te pide iniciar sesión en los portales para actualizar tu CV y postular:** abre los portales donde buscará, te avisa exactamente en cuáles debes iniciar sesión (sin pedirte nunca tus contraseñas) y actualiza tu perfil/CV ATS ahí.
-- **Busca ofertas** en Laborum, LinkedIn, Trabajando, CompuTrabajo, Chiletrabajos, Indeed y BNE (desde PC), además de los sitios que agregues en `sitios.json`.
-- **Respaldo web obligatorio si falla el scraper:** si un portal devuelve HTTP 403 o texto recortado (`sin_texto_completo`), abre las fichas reales en el navegador integrado antes de calificarlas en lugar de descartarlas a ciegas.
+- **Busca ofertas** en los 7 portales incluidos (**Laborum, LinkedIn, Trabajando, CompuTrabajo, Chiletrabajos, Indeed y BNE** `bne.gob.cl`), además de los sitios que agregues en `sitios.json`.
+- **Respaldo web obligatorio si falla el scraper:** si un portal devuelve HTTP 403 o texto recortado (`sin_texto_completo`), abre las fichas reales en el navegador integrado antes de calificarlas en lugar de descartarlas a ciegas, cerrando cada pestaña tras leerla.
 - **Califica cada oferta de 0 a 100** (habilidades 40, nivel 25, sector 20, lo práctico 15), respetando títulos excluyentes vs. no excluyentes, tu piso de renta y tus exclusiones.
-- **Postula por defecto en el navegador (o en modo asistido):** con tu autorización, completa y envía tus postulaciones `75+` con honestidad total, prellena portales externos (SuccessFactors, Teamtailor, HiringRoom, AIRA, etc.) dejándote solo contraseña/RUT/CAPTCHA si hiciera falta, y guarda todas las preguntas y respuestas enviadas en `respuestas_postulaciones.md` para que llegues preparado a tus entrevistas.
+- **Postula por defecto en el navegador (o en modo asistido):** con tu autorización, completa y envía tus postulaciones `75+` con honestidad total, prellena portales externos (**SuccessFactors, Teamtailor, HiringRoom, AIRA, Genoma, Buk, Emeral, Talana, Rankmi, Workday, Greenhouse, Lever**) dejándote solo contraseña/RUT/CAPTCHA si hiciera falta, cierra las pestañas ya confirmadas (higiene de pestañas) y guarda todas las preguntas y respuestas enviadas en `respuestas_postulaciones.md` para que llegues preparado a tus entrevistas.
 
 ## Cómo califica Lore (lectura del aviso completo y filtro de títulos)
 
@@ -98,10 +98,11 @@ Funciona con **cualquier correo al que le des acceso** (Gmail, Outlook/Hotmail, 
 
 ```
 SKILL.md                            instrucciones y flujo completo de Lore
-scripts/scraper.py                  scraper de portales + sitios.json
+references/                         guías detalladas (pauta y lore_db, portales/ATS e higiene de pestañas, correo multi-proveedor)
+scripts/scraper.py                  scraper de los 7 portales (incl. BNE bne.gob.cl) + sitios.json
 scripts/regiones.py                 las 16 regiones de Chile y sus comunas
 scripts/buscar.py                   corre todas las búsquedas de busquedas.txt
-scripts/lore_db.py                  base atómica: heredar, pendientes, aplicar, reporte, cerrar, agregar
+scripts/lore_db.py                  base atómica: heredar, pendientes, aplicar, reporte, postular, cerrar, agregar
 scripts/cv_ats.py                   revisa el CV contra normas ATS y lo arma en .docx
 scripts/config.py                   rutas (carpeta de datos)
 templates/                          perfil, CV ATS, ajustes, búsquedas, sitios, postulaciones y respuestas
@@ -146,5 +147,5 @@ MIT. Úsala, cópiala y adáptala libremente.
 
 - Solo Chile.
 - Fuera de la Región Metropolitana, algunos portales no filtran por región en la búsqueda: se busca en todo Chile y se filtra por comuna, así que llegan menos ofertas por búsqueda.
-- Indeed y la **Bolsa Nacional de Empleo** (bne.cl) bloquean las conexiones desde la nube; desde el PC requieren navegador y, si aparece Turnstile/CAPTCHA o ClaveÚnica, la intervención directa de la persona.
+- Indeed y la **Bolsa Nacional de Empleo** (`bne.gob.cl`, API JSON + navegador) bloquean las conexiones desde la nube; desde el PC requieren acceso residencial/navegador y, si aparece Turnstile/CAPTCHA o ClaveÚnica, la intervención directa de la persona.
 - Los portales cambian su HTML de vez en cuando; si el scraper falla con HTTP 403, Lore respalda la lectura usando el navegador integrado.

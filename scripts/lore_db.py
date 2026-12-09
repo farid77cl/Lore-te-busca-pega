@@ -14,12 +14,13 @@ Decisiones importantes:
     se pudo abrir o que el scraper dejó de ver no está cerrado: se avisa,
     nada más.
 
-Uso (la base vive en la carpeta de datos: ver config.py):
+Usage / Uso (la base vive en la carpeta de datos: ver config.py):
     python lore_db.py heredar
     python lore_db.py pendientes --out pendientes.json [--lotes 4]
     python lore_db.py aplicar resultados.json [--fecha AAAA-MM-DD]
     python lore_db.py reporte [--fecha AAAA-MM-DD] [--respaldo] [--marcar]
     python lore_db.py cerrar <link> --evidencia "texto"
+    python lore_db.py postular <link> [--nota "texto"]
     python lore_db.py agregar oferta.json [--origen correo]
 """
 
@@ -38,6 +39,7 @@ DB = config.JOBS_DB
 CAMPOS_NOTA = ("score", "score_detalle", "score_fecha", "aviso_texto")
 DIAS_AVISO_VIEJO = 30
 DIAS_SIN_VER = 14
+_EMPRESAS_GENERICAS = {"", "empresa confidencial", "confidencial", "privado", "importante empresa"}
 
 MESES = {
     "enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6,
@@ -143,31 +145,95 @@ def edad_aviso(job):
     return n
 
 
+def _es_titulo_truncado(titulo):
+    return (titulo or "").strip().endswith(("...", "…"))
+
+
+def _prefijo_truncado(titulo):
+    bruto = (titulo or "").strip()
+    if not _es_titulo_truncado(bruto):
+        return ""
+    return normalizar(bruto.rstrip(".…").strip())
+
+
+def _grupos_gemelas(jobs):
+    """Agrupa índices de ofertas equivalentes por llave exacta y títulos truncados."""
+    llaves = [llave(j) for j in jobs]
+    llaves_unicas = list(dict.fromkeys(llaves))
+    canon = {k: k for k in llaves_unicas}
+
+    # Fusiona títulos truncados (>= 20 chars normalizados) con la oferta completa
+    # cuando comparten la misma empresa no genérica.
+    completas = [
+        k for k in llaves_unicas
+        if k[1] not in _EMPRESAS_GENERICAS
+    ]
+    for idx, j in enumerate(jobs):
+        pref = _prefijo_truncado(j.get("title"))
+        emp = llaves[idx][1]
+        if len(pref) < 20 or emp in _EMPRESAS_GENERICAS:
+            continue
+        for k_full in completas:
+            if k_full[1] == emp and len(k_full[0]) > len(pref) and k_full[0].startswith(pref):
+                canon[llaves[idx]] = canon[k_full]
+                break
+
+    # Resuelve cadenas cortas de fusión.
+    for k in list(canon):
+        seen = set()
+        cur = k
+        while canon[cur] != cur and cur not in seen:
+            seen.add(cur)
+            cur = canon[cur]
+        canon[k] = cur
+
+    grupos = {}
+    for idx, k in enumerate(llaves):
+        grupos.setdefault(canon[k], []).append(jobs[idx])
+    return list(grupos.values())
+
+
 def heredar(jobs):
-    """Las gemelas sin nota copian la nota (y `reportada`) de una gemela calificada."""
-    calificadas = {}
-    for job in jobs:
-        if job.get("score") is not None:
-            calificadas.setdefault(llave(job), job)
+    """Las gemelas propagan nota, `reportada`, `applied`, `cerrada` y `requisito_titulo`."""
     heredadas = 0
-    for job in jobs:
-        if job.get("score") is not None:
-            continue
-        origen = calificadas.get(llave(job))
-        if not origen:
-            continue
-        for campo in CAMPOS_NOTA + ("reportada",):
-            if campo in origen:
-                job[campo] = origen[campo]
-        heredadas += 1
+    for grupo in _grupos_gemelas(jobs):
+        origen = next(
+            (m for m in grupo if m.get("score") is not None and m.get("aviso_texto")),
+            next((m for m in grupo if m.get("score") is not None), None),
+        )
+        es_applied = any(bool(m.get("applied")) for m in grupo)
+        cierre = next((m["cerrada"] for m in grupo if m.get("cerrada")), None)
+        rep = next((m["reportada"] for m in grupo if m.get("reportada")), None)
+
+        for job in grupo:
+            cambiado = False
+            if origen is not None and job.get("score") is None:
+                for campo in CAMPOS_NOTA + ("requisito_titulo",):
+                    if campo in origen:
+                        job[campo] = origen[campo]
+                cambiado = True
+            elif origen is not None and "requisito_titulo" in origen and "requisito_titulo" not in job:
+                job["requisito_titulo"] = origen["requisito_titulo"]
+                cambiado = True
+            if rep and not job.get("reportada"):
+                job["reportada"] = rep
+                cambiado = True
+            if es_applied and not job.get("applied"):
+                job["applied"] = True
+                cambiado = True
+            if cierre and not job.get("cerrada"):
+                job["cerrada"] = cierre
+                cambiado = True
+            if cambiado:
+                heredadas += 1
     return heredadas
 
 
 _PATRON_TITULO_EXCLUYENTE = re.compile(
     r"("
     r"se\s+necesita\s+(?:contador(?:a)?|ingenier[oa]|t[eé]cnico\s+en\s+contabilidad)"
-    r"|(?:t[ií]tulo|titulad[oa]|contador(?:a)?|ingenier[oa]|formaci[oó]n\s+(?:t[eé]cnica|profesional|acad[eé]mica))[^.\n]{0,80}\b(?:excluyente|indispensable)\b"
-    r"|\b(?:excluyente|indispensable)\b[^.\n]{0,80}(?:t[ií]tulo|titulad[oa]|contador(?:a)?|ingenier[oa]|formaci[oó]n\s+(?:t[eé]cnica|profesional))"
+    r"|(?:t[ií]tulo|titulad[oa]|contador(?:a)?|ingenier[oa]|formaci[oó]n\s+(?:t[eé]cnica|profesional|acad[eé]mica))[^.\n]{0,80}(?<!\bno )(?<!\bno es )\b(?:excluyente|indispensable)\b"
+    r"|(?<!\bno )(?<!\bno es )\b(?:excluyente|indispensable)\b[^.\n]{0,80}(?:t[ií]tulo|titulad[oa]|contador(?:a)?|ingenier[oa]|formaci[oó]n\s+(?:t[eé]cnica|profesional))"
     r")",
     re.I,
 )
@@ -239,22 +305,29 @@ def aplicar(jobs, resultados, fecha):
     por_link = {j["link"]: j for j in jobs}
     errores, escritas = [], 0
     for r in resultados:
-        if r.get("score", 0) >= 60 and not r.get("aviso_texto"):
+        score = int(r.get("score", 0))
+        aviso = (r.get("aviso_texto") or "").strip()
+        if score >= 60 and not aviso:
             errores.append(f"{r.get('links')}: nota {r['score']} sin aviso_texto")
             continue
+        det = r.get("score_detalle")
+        if isinstance(det, str):
+            det = {"porque": det.strip()}
+        elif det is None:
+            det = {}
         for link in r.get("links", []):
             job = por_link.get(link)
             if job is None:
                 errores.append(f"{link}: no está en la base")
                 continue
-            job["score"] = int(r["score"])
-            job["score_detalle"] = r["score_detalle"]
+            job["score"] = score
+            job["score_detalle"] = det
             job["score_fecha"] = r.get("score_fecha", fecha)
             if r.get("title"):
                 job["title"] = r["title"]
-            if r.get("aviso_texto"):
-                job["aviso_texto"] = r["aviso_texto"]
-                job["requisito_titulo"] = analizar_titulo(r["aviso_texto"])
+            if aviso:
+                job["aviso_texto"] = aviso
+                job["requisito_titulo"] = analizar_titulo(aviso)
             escritas += 1
     return escritas, errores
 
@@ -273,13 +346,20 @@ def _alertas(job, hoy):
 def reporte(jobs, hoy, respaldo=False):
     """Ofertas para el reporte: hasta 5 de 75 o más; con `respaldo`, además hasta
     3 de 60 a 74 (sección fija desde el 29/10/2026, haya o no de 75 o más).
-    Nunca repite, nunca muestra cerradas ni postuladas.
+    Prioriza ofertas nuevas del día. Nunca repite, nunca muestra cerradas ni postuladas.
     """
     vistas, candidatas = set(), []
     ya_mostradas = {llave(j) for j in jobs if j.get("reportada") or j.get("applied")}
-    for job in sorted(jobs, key=lambda j: -(j.get("score") or 0)):
+    cerradas = {llave(j) for j in jobs if j.get("cerrada")}
+    hoy_iso = hoy.isoformat()
+    ordenadas = sorted(
+        jobs,
+        key=lambda j: (j.get("first_seen") == hoy_iso, j.get("score") or 0, j.get("first_seen", "")),
+        reverse=True,
+    )
+    for job in ordenadas:
         k = llave(job)
-        if k in vistas or k in ya_mostradas or job.get("cerrada"):
+        if k in vistas or k in ya_mostradas or k in cerradas or job.get("cerrada"):
             continue
         vistas.add(k)
         if (job.get("score") or 0) >= 60:
@@ -300,11 +380,12 @@ def seccion_titulo(jobs, texto, minimo=50, maximo=3):
     """
     buscado = normalizar(texto)
     ya_mostradas = {llave(j) for j in jobs if j.get("reportada") or j.get("applied")}
+    cerradas = {llave(j) for j in jobs if j.get("cerrada")}
     vistas, salida = set(), []
     for job in sorted(jobs, key=lambda j: -(j.get("score") or 0)):
         k = llave(job)
         if (buscado not in k[0] or k in vistas or k in ya_mostradas
-                or job.get("cerrada") or (job.get("score") or 0) < minimo):
+                or k in cerradas or job.get("cerrada") or (job.get("score") or 0) < minimo):
             continue
         vistas.add(k)
         salida.append(job)
@@ -335,11 +416,44 @@ def tramos(jobs, fecha_alta):
 def cerrar(jobs, link, evidencia, fecha):
     if not evidencia.strip():
         raise ValueError("cerrar necesita evidencia escrita")
+    objetivo = next((j for j in jobs if j.get("link") == link), None)
+    if objetivo is None:
+        return False
+    cierre = {"fecha": fecha, "evidencia": evidencia.strip()}
+    k = llave(objetivo)
     for job in jobs:
-        if job["link"] == link:
-            job["cerrada"] = {"fecha": fecha, "evidencia": evidencia.strip()}
-            return True
-    return False
+        if job.get("link") == link or llave(job) == k:
+            job["cerrada"] = dict(cierre)
+    return True
+
+
+def postular(jobs, link, nota="", fecha=None):
+    """Marca `applied = True` en la oferta y sus gemelas; guarda nota opcional."""
+    objetivo = next((j for j in jobs if j.get("link") == link), None)
+    if objetivo is None:
+        return 0
+    k = llave(objetivo)
+    marcadas = 0
+    for job in jobs:
+        if job.get("link") == link or llave(job) == k:
+            job["applied"] = True
+            marcadas += 1
+    if nota and nota.strip():
+        prev = (objetivo.get("notes") or "").strip()
+        extra = nota.strip()
+        objetivo["notes"] = f"{prev}; {extra}" if prev else extra
+    return marcadas
+
+
+def _fmt_detalle(d):
+    if isinstance(d, dict):
+        return (
+            f"H:{d.get('habilidades', '?')} N:{d.get('nivel', '?')} "
+            f"S:{d.get('sector', '?')} P:{d.get('practico', '?')} · {d.get('porque', '')}"
+        )
+    if isinstance(d, str) and d.strip():
+        return d.strip()
+    return "(sin detalle)"
 
 
 def _cli(argv=None):
@@ -348,27 +462,34 @@ def _cli(argv=None):
             flujo.reconfigure(encoding="utf-8")
         except (AttributeError, ValueError):
             pass
+    db_parent = argparse.ArgumentParser(add_help=False)
+    db_parent.add_argument("--db", default=argparse.SUPPRESS)
     p = argparse.ArgumentParser(description="Herramienta de Lore sobre jobs_db.json")
     p.add_argument("--db", default=str(DB))
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("heredar")
-    pe = sub.add_parser("pendientes")
+    sub.add_parser("heredar", parents=[db_parent])
+    pe = sub.add_parser("pendientes", parents=[db_parent])
     pe.add_argument("--out", required=True)
     pe.add_argument("--lotes", type=int, default=1)
-    ap = sub.add_parser("aplicar")
+    ap = sub.add_parser("aplicar", parents=[db_parent])
     ap.add_argument("resultados", nargs="+")
     ap.add_argument("--fecha", default=date.today().isoformat())
-    re_ = sub.add_parser("reporte")
+    re_ = sub.add_parser("reporte", parents=[db_parent])
     re_.add_argument("--fecha", default=date.today().isoformat())
     re_.add_argument("--respaldo", action="store_true")
     re_.add_argument("--marcar", action="store_true")
     re_.add_argument("--titulo", action="append", default=[],
                      help="sección aparte para un título, p. ej. «asistente comercial» (desde 50 puntos)")
-    ce = sub.add_parser("cerrar")
+    ce = sub.add_parser("cerrar", parents=[db_parent])
     ce.add_argument("link")
     ce.add_argument("--evidencia", required=True)
     ce.add_argument("--fecha", default=date.today().isoformat())
-    ag = sub.add_parser("agregar", help="agrega ofertas desde un JSON (una oferta o una lista)")
+    po = sub.add_parser("postular", parents=[db_parent])
+    po.add_argument("link")
+    po.add_argument("--nota", default="")
+    po.add_argument("--fecha", default=date.today().isoformat())
+    ag = sub.add_parser("agregar", parents=[db_parent],
+                        help="agrega ofertas desde un JSON (una oferta o una lista)")
     ag.add_argument("archivo")
     ag.add_argument("--origen", default=None)
     ag.add_argument("--fecha", default=date.today().isoformat())
@@ -409,20 +530,20 @@ def _cli(argv=None):
         elegidas, tramo = reporte(jobs, hoy, a.respaldo)
         print(f"para mostrar ({tramo}): {len(elegidas)}")
         for j in elegidas:
-            d = j.get("score_detalle", {})
             alertas = "; ".join(_alertas(j, hoy))
             print(f"- {j['score']} | {j['title']} | {j['company']} | {j.get('source')} | {j['link']}")
-            print(f"    H{d.get('habilidades')} N{d.get('nivel')} S{d.get('sector')} P{d.get('practico')} · {d.get('porque')}")
+            print(f"    {_fmt_detalle(j.get('score_detalle'))}")
             if alertas:
                 print(f"    ⚠ {alertas}")
+        llaves_mostradas = {llave(j) for j in elegidas}
         for texto in a.titulo:
             extra = seccion_titulo(jobs, texto)
-            extra = [j for j in extra if j not in elegidas]
+            extra = [j for j in extra if llave(j) not in llaves_mostradas]
             print(f"sección «{texto}» (desde 50): {len(extra)}")
             for j in extra:
-                d = j.get("score_detalle", {})
                 print(f"- {j['score']} | {j['title']} | {j['company']} | {j.get('source')} | {j['link']}")
-                print(f"    H{d.get('habilidades')} N{d.get('nivel')} S{d.get('sector')} P{d.get('practico')} · {d.get('porque')}")
+                print(f"    {_fmt_detalle(j.get('score_detalle'))}")
+            llaves_mostradas.update(llave(j) for j in extra)
             elegidas = elegidas + extra
         if a.marcar and elegidas:
             marcar_reportadas(jobs, elegidas, a.fecha)
@@ -434,6 +555,13 @@ def _cli(argv=None):
             sys.exit(1)
         guardar(jobs, a.db)
         print("cerrada")
+    elif a.cmd == "postular":
+        n = postular(jobs, a.link, a.nota, a.fecha)
+        if not n:
+            print("no está en la base")
+            sys.exit(1)
+        guardar(jobs, a.db)
+        print(f"postulada (con sus gemelas): {n}")
     elif a.cmd == "agregar":
         datos = json.loads(Path(a.archivo).read_text(encoding="utf-8"))
         ofertas = datos if isinstance(datos, list) else [datos]
