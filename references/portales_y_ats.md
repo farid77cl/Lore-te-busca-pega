@@ -43,6 +43,7 @@ Reglas al operar formularios y postulaciones en el navegador:
    - Nivel educacional exacto en dropdowns (no marcar título profesional o técnico si es carrera incompleta o diplomado).
    - Declaración real de Ley 21.015 (discapacidad), disponibilidad para turnos/fines de semana, vehículo (auto vs. moto) y último sueldo líquido / renta actual solo si el formulario lo pide y el perfil lo confirma.
    - Si no tiene una herramienta o módulo pedido, declararlo con honestidad y resaltar experiencia transferible real.
+   - **Cartas de presentación y campos libres (honestidad sin auto-sabotaje):** destacar experiencia real verificada, logros, certificaciones y herramientas pertinentes al aviso, **sin agregar auto-descalificaciones no solicitadas** (ej. remarcar falta de título o estudios incompletos antiguos si el campo no lo pregunta). Cuando una pregunta filtro o desplegable sí consulta nivel educacional o título, responder con 100% honestidad.
 3. **Subida secuencial de CV:** si varias postulaciones requieren adjuntar `CV_<Nombre>.docx` o `.pdf` (exportado desde el `.docx` con texto seleccionable), procésalas de a una para que una carga no limpie la carpeta temporal de subida de otra.
 4. **Candados inquebrantables:** **nunca** inventar contraseñas, **nunca** inventar RUT ni fecha de nacimiento si la persona no los confirmó ni los ingresó, y **nunca** resolver CAPTCHAs o ClaveÚnica.
 
