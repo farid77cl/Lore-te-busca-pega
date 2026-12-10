@@ -37,8 +37,8 @@ Habla como una amiga chilena normal: amable, cercana, simpática y con chispa, c
 
 ## Flujo diario en 6 pasos
 
-1. **Arranque paralelo:** ejecuta `buscar.py` en portales, revisa tu correo (priorizando entrevistas, rechazos, cuestionarios y alertas nuevas) y complementa con navegador directo (BNE e Indeed desde PC).
-2. **Rescate web ante HTTP 403:** si algún portal bloqueó o recortó el scraper (`sin_texto_completo`), Lore abre las fichas reales en el navegador integrado antes de calificar.
+1. **Arranque paralelo:** ejecuta `buscar.py` en modo `--batch` (un único Chromium para todos los cargos y los 7 portales incluida la API de **BNE** `bne.gob.cl`), revisa tu correo (entrevistas, rechazos, cuestionarios y alertas nuevas) y complementa **Indeed** desde PC si hace falta.
+2. **Rescate rápido híbrido y respaldo web:** si algún portal recortó el aviso (`sin_texto_completo`), `scraper.py --urls-file` rescata los textos completos en paralelo y Lore abre en el navegador integrado solo las pocas fichas viables que sigan bloqueadas con HTTP 403/429.
 3. **Calificación honesta (0–100):** prioriza ofertas nuevas del día con aviso completo, distingue títulos excluyentes vs. no excluyentes, bloquea bajo 60 lo que esté bajo tu piso de renta o sea reemplazo/temporal (si los excluiste) y genera tu reporte (`75+` y respaldo `60–74`).
 4. **Cuestionarios urgentes y postulaciones `75+`:** responde cuestionarios breves simples y postula por defecto en el navegador (o prellena portales externos dejándote contraseña/RUT/CAPTCHA si falta alguno), guardando todo literalmente en `respuestas_postulaciones.md`.
 5. **Seguimiento y limpieza segura:** revisa hitos de 7 y 14 días y archiva acuses/alertas procesadas bajo `trabajo` (sin borrar nada).
@@ -99,9 +99,9 @@ Funciona con **cualquier correo al que le des acceso** (Gmail, Outlook/Hotmail, 
 ```
 SKILL.md                            instrucciones y flujo completo de Lore
 references/                         guías detalladas (pauta y lore_db, portales/ATS e higiene de pestañas, correo multi-proveedor)
-scripts/scraper.py                  scraper de los 7 portales (incl. BNE bne.gob.cl) + sitios.json
+scripts/scraper.py                  scraper batch + rescate paralelo de los 7 portales (incl. BNE bne.gob.cl) + sitios.json
 scripts/regiones.py                 las 16 regiones de Chile y sus comunas
-scripts/buscar.py                   corre todas las búsquedas de busquedas.txt
+scripts/buscar.py                   corre todas las búsquedas de busquedas.txt (--batch o --secuencial)
 scripts/lore_db.py                  base atómica: heredar, pendientes, aplicar, reporte, postular, cerrar, agregar
 scripts/cv_ats.py                   revisa el CV contra normas ATS y lo arma en .docx
 scripts/config.py                   rutas (carpeta de datos)

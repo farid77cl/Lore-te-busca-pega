@@ -1,10 +1,11 @@
-"""Corre el scraper para cada búsqueda de `busquedas.txt` (una por línea).
+"""Corre el scraper para todas las búsquedas de `busquedas.txt` (una por línea).
 
 Uso:
-    python buscar.py [--paginas 2]
+    python buscar.py [--paginas 2] [--concurrencia 3] [--timeout 600] [--secuencial]
 
-Las líneas vacías y las que empiezan con # se saltan. Cada búsqueda corre
-el scraper completo (todos los portales) y suma a la base sin borrar nada.
+Por defecto ejecuta una única invocación en modo `--batch` reutilizando un solo
+navegador Chromium para todos los cargos. Con `--secuencial` corre un proceso
+por cargo (útil para depuración o equipos con poca memoria).
 """
 
 import argparse
@@ -35,9 +36,44 @@ def main():
     _configurar_utf8()
     p = argparse.ArgumentParser()
     p.add_argument("--paginas", type=int, default=2)
-    p.add_argument("--timeout", type=int, default=300)
+    p.add_argument("--concurrencia", type=int, default=3)
+    p.add_argument("--timeout", type=int, default=600)
+    p.add_argument("--secuencial", action="store_true")
     a = p.parse_args()
-    for q in leer_busquedas():
+
+    cargos = leer_busquedas()
+    if not a.secuencial:
+        print(f"=== Batch ({len(cargos)} cargos, concurrencia={a.concurrencia})", flush=True)
+        try:
+            r = subprocess.run(
+                [
+                    sys.executable, str(config.SCRAPER_PATH),
+                    "--batch", str(config.BUSQUEDAS),
+                    "--paginas", str(a.paginas),
+                    "--concurrencia", str(a.concurrencia),
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=a.timeout,
+            )
+        except subprocess.TimeoutExpired:
+            print(f"[buscar] TIMEOUT ({a.timeout}s) en modo batch", flush=True)
+            sys.exit(1)
+        resumen = [l for l in r.stderr.splitlines() if "[DB]" in l]
+        if resumen:
+            print(resumen[-1], flush=True)
+        elif r.returncode != 0:
+            cola = [l for l in r.stderr.splitlines() if l.strip()][-3:]
+            detalle = " | ".join(cola) if cola else f"código {r.returncode}"
+            print(f"[buscar] ERROR (código {r.returncode}) en batch: {detalle}", flush=True)
+        else:
+            print("(sin resultados)", flush=True)
+        print("FIN")
+        return
+
+    for q in cargos:
         print(f"=== {q}", flush=True)
         try:
             r = subprocess.run(

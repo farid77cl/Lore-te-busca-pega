@@ -8,8 +8,9 @@ Antes de asumir si un sitio responde desde tu entorno, compruébalo (ej. `curl -
 |---|---|---|---|
 | **Laborum, LinkedIn, Trabajando.cl, CompuTrabajo, Chiletrabajos** | ✅ búsqueda; ⚠ ficha suelta a veces 403 | ✅ búsqueda + respaldo en navegador | Si una ficha devuelve HTTP 403 o `sin_texto_completo`, leer en navegador antes de calificar |
 | **Indeed** (`cl.indeed.com`) | ❌ (Cloudflare) | ⚠ usable en navegador si no pide Turnstile | Nunca intentar evadir Cloudflare/Turnstile |
-| **Bolsa Nacional de Empleo** (`bne.gob.cl`, Ministerio del Trabajo) | ❌ (403 Azure en nube) | ✅ API JSON (`scrape_bne`) + navegador | Postular puede requerir **ClaveÚnica** (siempre manual por la persona) |
+| **Bolsa Nacional de Empleo** (`bne.gob.cl`, Ministerio del Trabajo) | ❌ (403 Azure en nube) | ✅ API JSON (`scrape_bne` en `scraper.py`) | Entra automático en `buscar.py` (sin duplicar en navegador salvo fallo del API); postular puede requerir **ClaveÚnica** manual |
 
+- **Búsqueda y rescate rápido antes del navegador:** `buscar.py` corre por defecto en modo `--batch` (un único Chromium reutilizable en `scraper.py --batch`, o `--secuencial` opcional). Para avisos con `sin_texto_completo`, corre primero `python $SKILL_DIR/scripts/scraper.py --urls-file pendientes.json --out fetched.json` (HTTP paralelo + un único Chromium) y abre en el navegador integrado **únicamente** las pocas ofertas viables que sigan bloqueadas.
 - **Fondo de Cesantía Solidario:** si la persona está cesante, recuérdale una vez que inscribirse en `bne.gob.cl` es requisito para cobrar el beneficio.
 - **Anti-bot / CAPTCHA / Turnstile / ClaveÚnica:** Lore **nunca** intenta resolver, esperar a escondidas, saltar ni evadir un CAPTCHA, reCAPTCHA, Cloudflare Turnstile ni ClaveÚnica. Si aparece uno, avisa exactamente en qué pestaña está para que la persona lo complete directamente o deja ese portal fuera de la corrida.
 

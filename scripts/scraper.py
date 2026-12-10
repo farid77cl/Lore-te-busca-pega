@@ -18,10 +18,14 @@ import asyncio
 import json
 import re
 import sys
+import time
 import unicodedata
+import urllib.error
+import urllib.parse
 import urllib.request
-from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from pathlib import Path
 from urllib.parse import parse_qsl, quote, quote_plus, urlencode, urlsplit, urlunsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -932,6 +936,138 @@ async def scrape_job_by_url(url):
             await browser.close()
 
 
+def _extraer_texto_linkedin_guest(html):
+    soup = BeautifulSoup(html, "html.parser")
+    desc = soup.select_one(".show-more-less-html__markup") or soup.select_one(".description__text")
+    crit = " | ".join(
+        " ".join(li.get_text(" ", strip=True).split())
+        for li in soup.select(".description__job-criteria-item")
+    )
+    texto = " ".join(desc.get_text(" ", strip=True).split()) if desc else " ".join(soup.get_text(" ", strip=True).split())
+    if crit:
+        texto = f"{texto} [Criterios: {crit}]"
+    bajo = html.lower()
+    cerrada = "no longer accepting applications" in bajo or "ya no se aceptan" in bajo
+    return cerrada, texto[:config.MAX_DESCRIPCION]
+
+
+def _fetch_url_http(url):
+    """Intento HTTP rápido sin navegador para rescate masivo de avisos."""
+    clean = sanear_url(url)
+    if "linkedin.com" in clean:
+        m = re.search(r"-(\d+)(?:[/?#]|$)", clean)
+        if not m:
+            return {"estado": "sin_id", "aviso_texto": ""}
+        guest = f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{m.group(1)}"
+        req = urllib.request.Request(guest, headers={"User-Agent": config.USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                html = resp.read().decode("utf-8", errors="replace")
+            cerrada, texto = _extraer_texto_linkedin_guest(html)
+            estado = "cerrada" if cerrada else ("abierta" if len(texto) > 100 else "sin_texto")
+            return {"estado": estado, "aviso_texto": texto}
+        except urllib.error.HTTPError as e:
+            return {"estado": f"http_{e.code}", "aviso_texto": ""}
+        except Exception as e:
+            return {"estado": f"err:{e}", "aviso_texto": ""}
+
+    enc = quote(clean, safe=":/?&=%#")
+    req = urllib.request.Request(enc, headers={"User-Agent": config.USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            html = resp.read().decode("utf-8", errors="replace")
+        soup = BeautifulSoup(html, "html.parser")
+        jld = _extraer_json_ld(soup)
+        if jld and jld.get("description") and len(jld["description"]) > 120:
+            return {"estado": "abierta", "aviso_texto": jld["description"]}
+        if "chiletrabajos.cl" in clean:
+            bloque = soup.select_one("div.job-description, #job-description, .description, div.box")
+            txt = " ".join(bloque.get_text(" ", strip=True).split()) if bloque else ""
+            if len(txt) > 150:
+                return {"estado": "abierta", "aviso_texto": txt[:config.MAX_DESCRIPCION]}
+        return {"estado": "necesita_js", "aviso_texto": ""}
+    except urllib.error.HTTPError as e:
+        return {"estado": f"http_{e.code}", "aviso_texto": ""}
+    except Exception:
+        return {"estado": "necesita_js", "aviso_texto": ""}
+
+
+async def fetch_urls_batch(urls, concurrency=5):
+    """Rescata avisos completos en paralelo: HTTP directo primero y un único Chromium para el resto."""
+    unicas = list(dict.fromkeys(u for u in urls if u))
+    resultados = {}
+    if not unicas:
+        return resultados
+
+    with ThreadPoolExecutor(max_workers=min(4, len(unicas))) as pool:
+        for u, info in zip(unicas, pool.map(_fetch_url_http, unicas)):
+            resultados[u] = info
+
+    # Reintento secuencial breve para LinkedIn 429 causados por ráfaga inicial.
+    li_429 = [u for u, r in resultados.items() if "linkedin.com" in u and r["estado"] == "http_429"]
+    for u in li_429:
+        await asyncio.sleep(1.5)
+        resultados[u] = _fetch_url_http(u)
+
+    faltantes = [
+        u for u, r in resultados.items()
+        if r["estado"] not in ("abierta", "cerrada")
+        and not ("linkedin.com" in u and r["estado"] == "http_429")
+        or (r["estado"] == "abierta" and len(r["aviso_texto"]) < 100)
+    ]
+    if not faltantes:
+        return resultados
+
+    sem = asyncio.Semaphore(max(1, concurrency))
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True)
+        try:
+            async def _una(url):
+                async with sem:
+                    clean = sanear_url(url)
+                    enc = quote(clean, safe=":/?&=%#")
+                    ctx, page = await _new_page(browser)
+                    try:
+                        resp = await page.goto(enc, wait_until="domcontentloaded", timeout=15000)
+                        if resp is not None and resp.status >= 400:
+                            resultados[url] = {"estado": f"http_{resp.status}", "aviso_texto": ""}
+                            return
+                        if "trabajando.cl" in clean:
+                            try:
+                                await page.wait_for_selector("#detalleOferta", timeout=7000)
+                            except Exception:
+                                pass
+                        await page.wait_for_timeout(1200)
+                        html = await page.content()
+                        if "no longer accepting applications" in html.lower():
+                            resultados[url] = {"estado": "cerrada", "aviso_texto": ""}
+                            return
+                        soup = BeautifulSoup(html, "html.parser")
+                        jld = _extraer_json_ld(soup)
+                        if jld and jld.get("description") and len(jld["description"]) > 120:
+                            resultados[url] = {"estado": "abierta", "aviso_texto": jld["description"]}
+                            return
+                        det = (
+                            soup.select_one("#detalleOferta")
+                            or soup.select_one("p.mbB")
+                            or soup.select_one("main")
+                        )
+                        txt = " ".join(det.get_text(" ", strip=True).split()) if det else ""
+                        resultados[url] = {
+                            "estado": "abierta" if len(txt) > 120 else "sin_texto",
+                            "aviso_texto": txt[:config.MAX_DESCRIPCION],
+                        }
+                    except Exception:
+                        resultados[url] = {"estado": "sin_texto", "aviso_texto": ""}
+                    finally:
+                        await ctx.close()
+
+            await asyncio.gather(*(_una(u) for u in faltantes))
+        finally:
+            await browser.close()
+    return resultados
+
+
 # -------------------------------------------------------------------------
 # Persistencia
 # -------------------------------------------------------------------------
@@ -1041,11 +1177,35 @@ def save_db(jobs):
     tmp.replace(config.JOBS_DB)
 
 
-async def main_scrape(query, pages=1):
-    """Scrapea las siete fuentes (más los sitios de sitios.json) en paralelo y fusiona con el historial.
+async def _scrape_query_with_browser(browser, query, pages, extras):
+    """Corre las siete fuentes y `extras` reutilizando un navegador abierto."""
+    resultados = await asyncio.gather(
+        scrape_laborum(browser, query, pages),
+        scrape_linkedin(browser, query, pages),
+        scrape_trabajando(browser, query, pages),
+        scrape_computrabajo(browser, query, pages),
+        scrape_chiletrabajos(browser, query, pages),
+        scrape_indeed(browser, query, pages),
+        scrape_bne(query, pages),
+        *(scrape_sitio(browser, query, pages, s) for s in extras),
+        return_exceptions=True,
+    )
+    new_jobs = []
+    fuentes = ("Laborum", "LinkedIn", "Trabajando", "CompuTrabajo", "Chiletrabajos", "Indeed",
+               "BNE", *(s["nombre"] for s in extras))
+    for fuente, res in zip(fuentes, resultados):
+        if isinstance(res, Exception):
+            log(f"[{fuente}] fallo completo en '{query}': {res}")
+        else:
+            new_jobs.extend(res)
 
-    Devuelve True si se guardo algo, False si no hubo resultados.
-    """
+    en_region = [j for j in new_jobs if es_de_la_region(j)]
+    if len(en_region) < len(new_jobs):
+        log(f"[Región] '{query}': descartadas {len(new_jobs) - len(en_region)} fuera de {REGION['nombre']}.")
+    return en_region
+
+
+def _preparar_entorno_scrape():
     global REGION, INCLUIR_REMOTO
     ajustes = regiones.cargar_ajustes(config.AJUSTES)
     REGION = regiones.region(ajustes["region"])
@@ -1054,36 +1214,21 @@ async def main_scrape(query, pages=1):
     extras = cargar_sitios_extra()
     _EXTRAS_FILTRADOS_EN_URL.clear()
     _EXTRAS_FILTRADOS_EN_URL.update(s["nombre"] for s in extras if s.get("filtra_region_en_url"))
+    return extras
+
+
+async def main_scrape(query, pages=1):
+    """Scrapea las siete fuentes (más los sitios de sitios.json) en paralelo y fusiona con el historial.
+
+    Devuelve True si se guardo algo, False si no hubo resultados.
+    """
+    extras = _preparar_entorno_scrape()
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
         try:
-            resultados = await asyncio.gather(
-                scrape_laborum(browser, query, pages),
-                scrape_linkedin(browser, query, pages),
-                scrape_trabajando(browser, query, pages),
-                scrape_computrabajo(browser, query, pages),
-                scrape_chiletrabajos(browser, query, pages),
-                scrape_indeed(browser, query, pages),
-                scrape_bne(query, pages),
-                *(scrape_sitio(browser, query, pages, s) for s in extras),
-                return_exceptions=True,
-            )
+            new_jobs = await _scrape_query_with_browser(browser, query, pages, extras)
         finally:
             await browser.close()
-
-    new_jobs = []
-    fuentes = ("Laborum", "LinkedIn", "Trabajando", "CompuTrabajo", "Chiletrabajos", "Indeed",
-               "BNE", *(s["nombre"] for s in extras))
-    for fuente, res in zip(fuentes, resultados):
-        if isinstance(res, Exception):
-            log(f"[{fuente}] fallo completo: {res}")
-        else:
-            new_jobs.extend(res)
-
-    en_region = [j for j in new_jobs if es_de_la_region(j)]
-    if len(en_region) < len(new_jobs):
-        log(f"[Región] descartadas {len(new_jobs) - len(en_region)} ofertas fuera de {REGION['nombre']}.")
-    new_jobs = en_region
 
     old_jobs = load_db()
 
@@ -1105,6 +1250,59 @@ async def main_scrape(query, pages=1):
     return True
 
 
+async def main_scrape_batch(queries, pages=1, concurrency=3):
+    """Scrapea múltiples cargos reutilizando un único Chromium y fusiona una sola vez."""
+    extras = _preparar_entorno_scrape()
+    limpias = [q.strip() for q in queries if q and q.strip()]
+    if not limpias:
+        log("[Batch] lista de búsquedas vacía.")
+        return False
+
+    sem = asyncio.Semaphore(max(1, concurrency))
+    all_new = []
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True)
+        try:
+            async def _correr(q):
+                async with sem:
+                    log(f"[Batch] === {q}")
+                    return await _scrape_query_with_browser(browser, q, pages, extras)
+
+            lotes = await asyncio.gather(*(_correr(q) for q in limpias), return_exceptions=True)
+        finally:
+            await browser.close()
+
+    for q, res in zip(limpias, lotes):
+        if isinstance(res, Exception):
+            log(f"[Batch] error en '{q}': {res}")
+        else:
+            all_new.extend(res)
+
+    old_jobs = load_db()
+    if not all_new:
+        log(
+            f"[DB] cero resultados en todas las fuentes. No se escribe nada: "
+            f"se conservan las {len(old_jobs)} ofertas existentes."
+        )
+        return False
+
+    all_jobs, nuevas = merge_jobs(old_jobs, all_new)
+    save_db(all_jobs)
+    log(
+        f"[DB] {len(all_jobs)} ofertas en total "
+        f"({nuevas} nuevas en esta corrida, historial preservado)."
+    )
+    return True
+
+
+def _flag_valor(args, flag, defecto=None):
+    if flag in args:
+        idx = args.index(flag)
+        if idx + 1 < len(args):
+            return args[idx + 1]
+    return defecto
+
+
 def _cli():
     # En Windows, al redirigir la salida a una tuberia, Python usa la
     # codificacion de la consola (cp1252) y rompe las tildes del JSON. El
@@ -1124,6 +1322,33 @@ def _cli():
         # stdout limpio: solo el JSON, para que el dashboard lo parsee entero.
         print(json.dumps(job, ensure_ascii=False))
         return
+
+    if "--urls-file" in args:
+        ruta_in = _flag_valor(args, "--urls-file")
+        if not ruta_in:
+            sys.exit(1)
+        crudo = json.loads(Path(ruta_in).read_text(encoding="utf-8"))
+        urls = [x["link"] if isinstance(x, dict) else x for x in crudo]
+        conc = max(1, int(_flag_valor(args, "--concurrencia", "5")))
+        res = asyncio.run(fetch_urls_batch(urls, concurrency=conc))
+        ruta_out = _flag_valor(args, "--out")
+        salida_json = json.dumps(res, ensure_ascii=False, indent=2)
+        if ruta_out:
+            Path(ruta_out).write_text(salida_json, encoding="utf-8")
+        else:
+            print(salida_json)
+        return
+
+    if "--batch" in args:
+        ruta_busq = _flag_valor(args, "--batch")
+        if not ruta_busq:
+            sys.exit(1)
+        lineas = Path(ruta_busq).read_text(encoding="utf-8").splitlines()
+        queries = [l.strip() for l in lineas if l.strip() and not l.strip().startswith("#")]
+        pages = max(1, int(_flag_valor(args, "--paginas", "2")))
+        conc = max(1, int(_flag_valor(args, "--concurrencia", "3")))
+        ok = asyncio.run(main_scrape_batch(queries, pages=pages, concurrency=conc))
+        sys.exit(0 if ok else 1)
 
     query = args[0] if args else config.DEFAULT_QUERY
     pages = 1

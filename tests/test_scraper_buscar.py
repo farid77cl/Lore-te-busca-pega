@@ -95,7 +95,7 @@ def test_buscar_reporta_errores_y_timeouts(tmp_path, monkeypatch, capsys):
     busquedas = tmp_path / "busquedas.txt"
     busquedas.write_text("Cargo Error\nCargo Timeout\n", encoding="utf-8")
     monkeypatch.setattr(buscar, "leer_busquedas", lambda ruta=None: ["Cargo Error", "Cargo Timeout"])
-    monkeypatch.setattr(sys, "argv", ["buscar.py", "--paginas", "1", "--timeout", "10"])
+    monkeypatch.setattr(sys, "argv", ["buscar.py", "--secuencial", "--paginas", "1", "--timeout", "10"])
 
     llamadas = []
 
@@ -112,3 +112,106 @@ def test_buscar_reporta_errores_y_timeouts(tmp_path, monkeypatch, capsys):
     assert llamadas[0]["encoding"] == "utf-8"
     assert "ERROR (código 1) en 'Cargo Error'" in out
     assert "TIMEOUT (10s) en 'Cargo Timeout'" in out
+
+
+def test_buscar_modo_batch_por_defecto_invoca_scraper_una_sola_vez(monkeypatch, capsys):
+    monkeypatch.setattr(buscar, "leer_busquedas", lambda ruta=None: ["Cargo A", "Cargo B"])
+    monkeypatch.setattr(sys, "argv", ["buscar.py", "--paginas", "2", "--concurrencia", "4"])
+
+    invocaciones = []
+
+    def fake_run(cmd, **kwargs):
+        invocaciones.append((cmd, kwargs))
+        return SimpleNamespace(
+            returncode=0,
+            stdout="",
+            stderr="[DB] 10 ofertas en total (2 nuevas en esta corrida, historial preservado).\n",
+        )
+
+    monkeypatch.setattr(buscar.subprocess, "run", fake_run)
+    buscar.main()
+    out = capsys.readouterr().out
+    assert len(invocaciones) == 1
+    cmd = invocaciones[0][0]
+    assert "--batch" in cmd and "--concurrencia" in cmd and "4" in cmd
+    assert "[DB] 10 ofertas en total" in out
+
+
+def test_main_scrape_batch_reutiliza_browser_y_fusiona_db(tmp_path, monkeypatch):
+    import asyncio
+
+    db_path = tmp_path / "jobs_db.json"
+    monkeypatch.setattr(config, "JOBS_DB", db_path)
+    monkeypatch.setattr(config, "AJUSTES", tmp_path / "no_ajustes.json")
+    monkeypatch.setattr(config, "SITIOS", tmp_path / "no_sitios.json")
+
+    lanzamientos = {"n": 0, "cerrado": 0}
+
+    class FakeBrowser:
+        async def close(self):
+            lanzamientos["cerrado"] += 1
+
+    class FakePW:
+        async def __aenter__(self):
+            class _C:
+                async def launch(self, headless=True):
+                    lanzamientos["n"] += 1
+                    return FakeBrowser()
+            return SimpleNamespace(chromium=_C())
+
+        async def __aexit__(self, *args):
+            pass
+
+    monkeypatch.setattr(scraper, "async_playwright", lambda: FakePW())
+
+    async def fake_empty(browser, query, pages=1):
+        return []
+
+    async def fake_bne(query, pages=1):
+        return [scraper._job(f"Analista {query}", "ACME", "Providencia", "Hoy", f"https://ej.cl/{query}", "desc", "BNE")]
+
+    for fn in ("scrape_laborum", "scrape_linkedin", "scrape_trabajando",
+               "scrape_computrabajo", "scrape_chiletrabajos", "scrape_indeed"):
+        monkeypatch.setattr(scraper, fn, fake_empty)
+    monkeypatch.setattr(scraper, "scrape_bne", fake_bne)
+
+    ok = asyncio.run(scraper.main_scrape_batch(["SAP", "Pagos"], pages=1, concurrency=2))
+    assert ok is True
+    assert lanzamientos == {"n": 1, "cerrado": 1}
+    guardadas = json.loads(db_path.read_text(encoding="utf-8"))
+    assert {j["link"] for j in guardadas} == {"https://ej.cl/SAP", "https://ej.cl/Pagos"}
+
+
+def test_fetch_url_http_y_batch_linkedin_guest(monkeypatch):
+    import asyncio
+
+    class FakeResp:
+        def __init__(self, body):
+            self._body = body.encode("utf-8")
+
+        def read(self):
+            return self._body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+    def fake_urlopen(req, timeout=12):
+        if "111" in req.full_url:
+            return FakeResp(
+                '<div class="show-more-less-html__markup">'
+                + ("Experiencia en SAP FI/CO y conciliaciones bancarias. " * 4)
+                + "</div>"
+            )
+        return FakeResp("<div>No longer accepting applications</div>")
+
+    monkeypatch.setattr(scraper.urllib.request, "urlopen", fake_urlopen)
+    res = asyncio.run(scraper.fetch_urls_batch([
+        "https://cl.linkedin.com/jobs/view/analista-at-empresa-111",
+        "https://cl.linkedin.com/jobs/view/cerrada-at-empresa-222",
+    ]))
+    assert res["https://cl.linkedin.com/jobs/view/analista-at-empresa-111"]["estado"] == "abierta"
+    assert "SAP FI/CO" in res["https://cl.linkedin.com/jobs/view/analista-at-empresa-111"]["aviso_texto"]
+    assert res["https://cl.linkedin.com/jobs/view/cerrada-at-empresa-222"]["estado"] == "cerrada"

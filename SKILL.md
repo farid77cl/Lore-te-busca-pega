@@ -151,13 +151,13 @@ Un sitio que pide iniciar sesión para ver ofertas **no** se agrega a `sitios.js
 
 ## La revisión diaria (Flujo diario en 6 pasos)
 
-1. **Arranque paralelo (scrapers + correo + búsqueda web):**
-   - **Scrapers:** ejecuta `python $SKILL_DIR/scripts/buscar.py --paginas 2` en segundo plano sobre todos los cargos de `busquedas.txt` (incluidos sitios extra de `sitios.json`).
+1. **Arranque paralelo (scrapers batch + correo + Indeed web):**
+   - **Scrapers en modo batch:** ejecuta `python $SKILL_DIR/scripts/buscar.py --paginas 2` en segundo plano (reutiliza **un único navegador Chromium** con `--batch` sobre todos los cargos de `busquedas.txt`, los **7 portales** incluida la API de **BNE `bne.gob.cl`** y `sitios.json`; opcional `--secuencial`).
    - **Correo (cualquier proveedor con acceso):** revisa novedades prioritarias (**entrevistas**, **ofertas**, **rechazos**, **vistas de CV / avances** y **cuestionarios urgentes** como HiringRoom o AIRA), abre todas las **alertas de empleo** nuevas para agregarlas con `lore_db.py agregar --origen correo` y actualiza `postulaciones.md` solo con hechos confirmados (nunca infiere descarte por silencio).
-   - **Navegador directo (desde PC):** complementa búsqueda/respaldo en **BNE (`bne.gob.cl`)** e **Indeed** en el navegador (salvo si aparece Turnstile/CAPTCHA, caso en que se avisa sin intentar saltarlo) y agrega esas ofertas a la base.
-2. **Consolidación y rescate web ante bloqueos (HTTP 403 / `sin_texto_completo`):**
-   - Ejecuta `lore_db.py heredar` y `lore_db.py pendientes`.
-   - Si cualquier oferta vino con HTTP 403/429 o extracto incompleto (`sin_texto_completo`) en CompuTrabajo, LinkedIn, Trabajando o Chiletrabajos, **no se descarta automáticamente**: abre las fichas en el navegador integrado para leer descripción completa, requisitos y sueldo antes de calificar, y **cierra cada pestaña al terminar de leerla**.
+   - **Navegador directo (desde PC):** recorre únicamente **Indeed** (que bloquea scrapers headless con Cloudflare) sin duplicar BNE —que ya entra por API en `scraper.py`— salvo si el API fallara; si aparece Turnstile/CAPTCHA, avisa sin intentar saltarlo.
+2. **Consolidación y rescate híbrido ante bloqueos (HTTP 403 / `sin_texto_completo`):**
+   - Ejecuta `lore_db.py heredar` y `lore_db.py pendientes --out pendientes.json`.
+   - Para todas las ofertas viables que vengan con `sin_texto_completo` o recorte, corre primero el rescate rápido en paralelo `python $SKILL_DIR/scripts/scraper.py --urls-file pendientes.json --out fetched.json` (HTTP directo + Chromium paralelo), y delega al navegador integrado **únicamente** las pocas ofertas viables que aún devuelvan HTTP 403/429/`sin_texto`, cerrando cada pestaña inmediatamente tras leerla.
 3. **Calificación honesta (0 a 100) y armado del reporte:**
    - Lee `perfil.md` entero y filtra a mano títulos claramente fuera del perfil (15 puntos con `porque` «Cargo fuera del perfil», revisando antes para no hundir avisos buenos). El resto se califica por lotes (~35 por subagente) priorizando **ofertas nuevas del día** y luego pendientes antiguas, exigiendo `aviso_texto` completo desde 60 puntos.
    - Ejecuta `lore_db.py aplicar` y `lore_db.py reporte --respaldo [--titulo "…"] --marcar` (descartando duplicados publicados por otra consultora con misma comuna, horario y funciones).
