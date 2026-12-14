@@ -23,6 +23,7 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -137,6 +138,50 @@ async def scrape_laborum(browser, query, pages=1):
     return jobs
 
 
+LINKEDIN_MIN_PAUSA = 2.0
+LINKEDIN_429_BACKOFF = (3.0, 6.0)
+_LINKEDIN_LOOP_STATE = weakref.WeakKeyDictionary()
+
+
+def _linkedin_state():
+    """Estado de serialización de LinkedIn aislado por event loop activo."""
+    for viejo in [k for k in list(_LINKEDIN_LOOP_STATE) if k.is_closed()]:
+        _LINKEDIN_LOOP_STATE.pop(viejo, None)
+    loop = asyncio.get_running_loop()
+    state = _LINKEDIN_LOOP_STATE.get(loop)
+    if state is None:
+        state = {"lock": asyncio.Lock(), "last_ts": 0.0}
+        _LINKEDIN_LOOP_STATE[loop] = state
+    return state
+
+
+async def _goto_linkedin_con_reintento(page, url, p_num):
+    """Serializa accesos a LinkedIn por loop, aplica pausa mínima y reintenta HTTP 429."""
+    state = _linkedin_state()
+
+    async def _visitar():
+        try:
+            return await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        finally:
+            state["last_ts"] = time.monotonic()
+
+    async with state["lock"]:
+        if LINKEDIN_MIN_PAUSA > 0 and state["last_ts"] > 0:
+            espera = LINKEDIN_MIN_PAUSA - (time.monotonic() - state["last_ts"])
+            if espera > 0:
+                await asyncio.sleep(espera)
+        resp = await _visitar()
+        if resp is not None and resp.status == 429:
+            total = len(LINKEDIN_429_BACKOFF)
+            for intento, backoff in enumerate(LINKEDIN_429_BACKOFF, 1):
+                log(f"[LinkedIn] HTTP 429 en p{p_num + 1}; reintento {intento}/{total} en {backoff}s.")
+                await asyncio.sleep(backoff)
+                resp = await _visitar()
+                if resp is None or resp.status != 429:
+                    break
+        return resp
+
+
 async def scrape_linkedin(browser, query, pages=1):
     jobs, seen = [], set()
     # "Region Metropolitana, Chile" LinkedIn lo resolvia a Tarapaca; en ingles
@@ -148,11 +193,11 @@ async def scrape_linkedin(browser, query, pages=1):
             start = p_num * 25
             url = (
                 f"https://www.linkedin.com/jobs/search?"
-                f"keywords={quote(query, safe='')}&location={location_rm}&start={start}"
+                f"keywords={quote(query, safe='')}&location={location_rm}&sortBy=DD&start={start}"
             )
             log(f"[LinkedIn] p{p_num + 1}: {url}")
             try:
-                resp = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                resp = await _goto_linkedin_con_reintento(page, url, p_num)
                 if resp is not None and resp.status >= 400:
                     log(f"[LinkedIn] HTTP {resp.status} en p{p_num + 1}; detengo esta fuente.")
                     if resp.status in (401, 403, 429):
@@ -274,7 +319,7 @@ async def scrape_computrabajo(browser, query, pages=1):
     context, page = await _new_page(browser)
     try:
         for p_num in range(1, pages + 1):
-            url = f"{base}?q={query_encoded}&p={p_num}"
+            url = f"{base}?q={query_encoded}&by=publicationtime&p={p_num}"
             log(f"[CompuTrabajo] p{p_num}: {url}")
             try:
                 resp = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
