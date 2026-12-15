@@ -39,6 +39,7 @@ DB = config.JOBS_DB
 CAMPOS_NOTA = ("score", "score_detalle", "score_fecha", "aviso_texto")
 DIAS_AVISO_VIEJO = 30
 DIAS_SIN_VER = 14
+DIAS_PENDIENTE_ALTA = 14
 _EMPRESAS_GENERICAS = {"", "empresa confidencial", "confidencial", "privado", "importante empresa"}
 
 MESES = {
@@ -373,6 +374,42 @@ def reporte(jobs, hoy, respaldo=False):
     return altas + medias, "75+ y 60-74"
 
 
+def pendientes_sin_postular(jobs, hoy, minimo=75, dias=DIAS_PENDIENTE_ALTA, excluir_llaves=None):
+    """Ofertas >= `minimo` abiertas y sin postular (incluye ya reportadas) dentro de `dias`."""
+    postuladas = {llave(j) for j in jobs if j.get("applied")}
+    cerradas = {llave(j) for j in jobs if j.get("cerrada")}
+    excluir = set(excluir_llaves or ())
+    vistas, salida = set(), []
+    ordenadas = sorted(
+        jobs,
+        key=lambda j: (
+            j.get("score") or 0,
+            j.get("last_seen") or j.get("first_seen") or "",
+            j.get("first_seen") or "",
+        ),
+        reverse=True,
+    )
+    for job in ordenadas:
+        k = llave(job)
+        if (
+            k in vistas
+            or k in postuladas
+            or k in cerradas
+            or k in excluir
+            or job.get("applied")
+            or job.get("cerrada")
+            or (job.get("score") or 0) < minimo
+        ):
+            continue
+        if dias is not None:
+            f = _fecha(job.get("last_seen") or job.get("first_seen"))
+            if f is None or (hoy - f).days > dias:
+                continue
+        vistas.add(k)
+        salida.append(job)
+    return salida
+
+
 def seccion_titulo(jobs, texto, minimo=50, maximo=3):
     """Sección aparte por título (p. ej. «asistente comercial»): hasta `maximo`
     ofertas desde `minimo` puntos que no estén ya reportadas, postuladas ni cerradas.
@@ -545,6 +582,19 @@ def _cli(argv=None):
                 print(f"    {_fmt_detalle(j.get('score_detalle'))}")
             llaves_mostradas.update(llave(j) for j in extra)
             elegidas = elegidas + extra
+        pend_altas = pendientes_sin_postular(jobs, hoy, excluir_llaves=llaves_mostradas)
+        if pend_altas:
+            print(f"pendientes 75+ sin postular (últimos {DIAS_PENDIENTE_ALTA} días): {len(pend_altas)}")
+            for j in pend_altas:
+                alertas = "; ".join(_alertas(j, hoy))
+                vista = j.get("last_seen") or j.get("first_seen") or "-"
+                rep = j.get("reportada") or "sin reportar"
+                nota_txt = (j.get("notes") or "").strip()
+                extra_txt = f" · nota: {nota_txt}" if nota_txt else ""
+                print(f"- {j['score']} | {j['title']} | {j['company']} | {j.get('source')} | {j['link']}")
+                print(f"    reportada: {rep} · vista: {vista}{extra_txt}")
+                if alertas:
+                    print(f"    ⚠ {alertas}")
         if a.marcar and elegidas:
             marcar_reportadas(jobs, elegidas, a.fecha)
             guardar(jobs, a.db)

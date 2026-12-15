@@ -257,3 +257,83 @@ def test_aplicar_valida_aviso_espacios_y_normaliza_detalle_str():
     escritas, errores = lore_db.aplicar(jobs, res, "2026-10-19")
     assert escritas == 1 and len(errores) == 1
     assert jobs[1]["score_detalle"] == {"porque": "Resumen texto"}
+
+
+def test_pendientes_sin_postular_muestra_75_reportadas_sin_postular_y_excluye_aplicadas_cerradas():
+    hoy = date(2026, 12, 15)
+    jobs = [
+        oferta("pend_80", title="Analista Senior", company="Uno SA",
+               score=80, score_detalle=nota(80), reportada="2026-12-10",
+               last_seen="2026-12-15", applied=False),
+        oferta("baja_74", title="Analista Medio", company="Dos SA",
+               score=74, score_detalle=nota(74), reportada="2026-12-10",
+               last_seen="2026-12-15", applied=False),
+        oferta("app_rep", title="Coordinador Admin", company="Tres SA",
+               score=85, score_detalle=nota(85), reportada="2026-12-10",
+               last_seen="2026-12-15", applied=False),
+        oferta("app_twin", title="Coordinador Admin", company="Tres SA",
+               score=85, score_detalle=nota(85), applied=True),
+        oferta("cer_rep", title="Jefe Compras", company="Cuatro SA",
+               score=82, score_detalle=nota(82), reportada="2026-12-10",
+               last_seen="2026-12-15", applied=False),
+        oferta("cer_twin", title="Jefe Compras", company="Cuatro SA",
+               score=82, score_detalle=nota(82),
+               cerrada={"fecha": "2026-12-11", "evidencia": "cerrada"}),
+        oferta("excl_88", title="Analista Excluido", company="Cinco SA",
+               score=88, score_detalle=nota(88), last_seen="2026-12-15"),
+    ]
+    res = lore_db.pendientes_sin_postular(
+        jobs, hoy, excluir_llaves={lore_db.llave(jobs[-1])}
+    )
+    assert [j["link"] for j in res] == ["pend_80"]
+
+
+def test_pendientes_sin_postular_filtra_por_ventana_dias():
+    hoy = date(2026, 12, 15)
+    jobs = [
+        oferta("en_borde_14", title="Cargo Borde", company="Alfa",
+               score=76, score_detalle=nota(76), reportada="2026-12-01",
+               first_seen="2026-12-01", last_seen="2026-12-01"),
+        oferta("vieja_20", title="Cargo Viejo", company="Beta",
+               score=84, score_detalle=nota(84), reportada="2026-11-25",
+               first_seen="2026-11-25", last_seen="2026-11-25"),
+        oferta("sin_last_seen_ok", title="Cargo Sin Last", company="Gamma",
+               score=79, score_detalle=nota(79), reportada="2026-12-12",
+               first_seen="2026-12-12", last_seen=None),
+    ]
+    res = lore_db.pendientes_sin_postular(jobs, hoy, dias=14)
+    assert [j["link"] for j in res] == ["sin_last_seen_ok", "en_borde_14"]
+
+
+def test_cli_reporte_muestra_bloque_pendientes_75_sin_sobrescribir_reportada(tmp_path, capsys):
+    db = tmp_path / "db.json"
+    lore_db.guardar([
+        oferta("nueva_76", title="Nueva Alta", company="Nueva SpA",
+               first_seen="2026-12-15", last_seen="2026-12-15",
+               score=76, score_detalle=nota(76), aviso_texto="Aviso nuevo"),
+        oferta("pend_82", title="Pendiente Alta", company="Prev SpA",
+               first_seen="2026-12-10", last_seen="2026-12-15",
+               reportada="2026-12-10", applied=False,
+               score=82, score_detalle=nota(82), aviso_texto="Aviso previo"),
+    ], db)
+    lore_db._cli(["reporte", "--db", str(db), "--fecha", "2026-12-15", "--respaldo", "--marcar"])
+    out = capsys.readouterr().out
+    assert "pendientes 75+ sin postular" in out
+    assert "pend_82" in out
+    assert "reportada: 2026-12-10" in out
+    cargados = {j["link"]: j for j in lore_db.cargar(db)}
+    assert cargados["nueva_76"]["reportada"] == "2026-12-15"
+    assert cargados["pend_82"]["reportada"] == "2026-12-10"
+
+
+def test_cli_reporte_no_duplica_elegidas_en_pendientes_75(tmp_path, capsys):
+    db = tmp_path / "db.json"
+    lore_db.guardar([
+        oferta("solo_nueva_78", title="Analista Unico", company="Unica SA",
+               first_seen="2026-12-15", last_seen="2026-12-15",
+               score=78, score_detalle=nota(78), aviso_texto="Aviso unico"),
+    ], db)
+    lore_db._cli(["reporte", "--db", str(db), "--fecha", "2026-12-15", "--respaldo"])
+    out = capsys.readouterr().out
+    assert "para mostrar (75+): 1" in out
+    assert "pendientes 75+ sin postular" not in out
